@@ -1,0 +1,34 @@
+app:
+  swagger:
+    enabled: false
+  tls:
+    enabled: false
+    cert_file: "/app/certs/fullchain.pem"
+    key_file: "/app/certs/privkey.pem"
+  middlewares:
+    authentication_enabled: true
+    sso_required_audience: ""
+    sso_required_issuer: ""
+    sso_jwks_uri: ""
+  datasource:
+    driver: postgres
+    host: ${DATABASE_HOST}
+    port: ${DATABASE_PORT}
+    database: ${DATABASE_NAME}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+    params: ""
+    max_open_conns: 10
+    conn_max_lifetime: 30m
+    max_idle_conns: 2
+    conn_max_idle_time: 10m
+    log_level: WARN
+  redis:
+    enabled: true
+    host: redis
+    port: 6379
+    password: ""
+    db: 0
+  rabbitmq:
+    enabled: false
+    url: "amqp://guest:guest@rabbitmq:5672/"

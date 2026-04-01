@@ -1,0 +1,44 @@
+app:
+  port: 8080
+  logging:
+    development: true
+    JsonOutputMode: false
+  swagger.enabled: true
+  tls:
+    Enabled: false
+    CertFile: "/app/certs/fullchain.pem"
+    KeyFile: "/app/certs/privkey.pem"
+  middlewares:
+    AuthenticationEnabled: true
+    SSORequiredAudience: "App-Optima"
+    SSORequiredIssuer: "https://api.sso.bralyvn.com"
+    SSOJWKSUri: "https://api.sso.bralyvn.com/.well-known/jwks"
+    SSOClockSkewSeconds: 60
+  datasource:
+    # SQL driver. Supports: mysql, postgres, sqlite
+    driver: postgres
+    host: ${DATABASE_HOST}
+    port: ${DATABASE_PORT}
+    database: ${DATABASE_NAME}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+    params: ""
+    maxOpenConns: 10
+    # The maximum amount of time a connection may be reused.
+    connMaxLifetime: 30m
+    # The maximum number of connections in the idle connection pool.
+    maxIdleConns: 2
+    # The maximum amount of time a connection may be idle.
+    connMaxIdleTime: 10m
+    # The query log level.
+    # There are four levels: "SILENT", "ERROR", "WARN", "INFO".
+    logLevel: INFO
+  redis:
+    enabled: true
+    host: 10.241.236.3
+    port: 6379
+    password: ""
+    db: 0
+  rabbitmq:
+    enabled: true
+    url: "amqp://admin:admin@rabbitmq:5672/"

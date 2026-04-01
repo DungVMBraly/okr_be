@@ -1,0 +1,12 @@
+info:
+  contact: {}
+  title: API
+  version: 1.0.0
+paths: {}
+securityDefinitions:
+  BearerAuth:
+    description: 'Enter your bearer token in the format: Bearer {token}'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

@@ -1,0 +1,23 @@
+version: "3"
+services:
+  postgres:
+    image: bitnami/postgresql:latest
+    restart: always
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgres
+    environment:
+      - POSTGRESQL_DATABASE=app_db
+      - POSTGRESQL_USERNAME=app
+      - POSTGRESQL_PASSWORD=app_secret
+      - POSTGRESQL_POSTGRES_PASSWORD=postgres_secret
+    networks:
+      - backend-private
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  backend-private:

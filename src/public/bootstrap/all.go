@@ -1,0 +1,114 @@
+package bootstrap
+
+import (
+	"fmt"
+
+	_ "github.com/BralyVN/okrs-api/docs"
+	"github.com/BralyVN/okrs-api/middlewares"
+	publicProps "github.com/BralyVN/okrs-api/properties"
+	"github.com/BralyVN/okrs-api/routers"
+	"github.com/BralyVN/optima-enduser-backend-adapter/properties/rabbitmq_adapter"
+	"github.com/BralyVN/optima-enduser-backend-adapter/properties/redis_adapter"
+	"github.com/BralyVN/optima-enduser-backend-core/share/helper"
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/logger"
+	"github.com/gofiber/fiber/v2/middleware/recover"
+	"github.com/golibs-starter/golib"
+	"github.com/golibs-starter/golib/log"
+	"go.uber.org/fx"
+)
+
+// Version info – set at build time via ldflags
+var Version, CommitHash, BuildTime string
+
+// All wires up all base infrastructure dependencies.
+// Add your own module providers here as you build out features.
+func All() fx.Option {
+	return fx.Options(
+		// --- golib app foundation ---
+		golib.AppOpt(),
+		golib.PropertiesOpt(),
+		fx.Provide(log.NewZapLogger),
+		golib.LoggingOpt(),
+		golib.EventOpt(),
+		golib.BuildInfoOpt(Version, CommitHash, BuildTime),
+		golib.HttpClientOpt(),
+
+		// --- Properties ---
+		// Properties must use golib.ProvideProps() (not fx.Provide()) so they are
+		// registered in the "properties" group and included in NewPropertiesLoader.
+		golib.ProvideProps(publicProps.NewSwaggerProperties),
+		golib.ProvideProps(publicProps.NewTLSProperties),
+		golib.ProvideProps(publicProps.NewMiddlewaresProperties),
+		fx.Provide(rabbitmq_adapter.NewProperties),
+		fx.Provide(redis_adapter.NewRedisProperties),
+
+		// --- Fiber app ---
+		fx.Provide(newFiberApp),
+
+		// --- RabbitMQ helpers (lazy-init from properties) ---
+		fx.Invoke(func(props *rabbitmq_adapter.Properties) {
+			if props != nil && props.Enabled && props.URL != "" {
+				helper.SetRabbitURL(props.URL)
+			}
+		}),
+
+		// --- Redis helper (lazy-init from properties) ---
+		fx.Invoke(func(props *redis_adapter.Properties) {
+			if props != nil && props.Enabled {
+				addr := fmt.Sprintf("%s:%d", props.Host, props.Port)
+				helper.InitRedis(addr, props.Password, props.DB)
+			}
+		}),
+
+		// --- RabbitMQ consumers ---
+		fx.Invoke(middlewares.RegisterConsumers),
+
+		// --- HTTP Server + Middlewares + Routes ---
+		fx.Invoke(RegisterFiberMiddlewares),
+		fx.Invoke(routers.RegisterRoutes),
+		fx.Invoke(middlewares.RegisterSwagger),
+		fx.Invoke(middlewares.OnStartFiberServerHook),
+	)
+}
+
+// newFiberApp creates and configures the Fiber application.
+func newFiberApp() *fiber.App {
+	app := fiber.New(fiber.Config{
+		AppName: "API",
+		ErrorHandler: func(c *fiber.Ctx, err error) error {
+			code := fiber.StatusInternalServerError
+			if e, ok := err.(*fiber.Error); ok {
+				code = e.Code
+			}
+			return c.Status(code).JSON(fiber.Map{
+				"success": false,
+				"error":   err.Error(),
+			})
+		},
+	})
+
+	// Global middlewares
+	app.Use(recover.New())
+	app.Use(logger.New(logger.Config{
+		Format: "[${time}] ${status} - ${latency} ${method} ${path}\n",
+	}))
+
+	// Health check (no auth)
+	app.Get("/actuator/health", func(c *fiber.Ctx) error {
+		return c.JSON(fiber.Map{"status": "UP"})
+	})
+
+	return app
+}
+
+// RegisterFiberMiddlewares applies global middlewares to the Fiber app.
+func RegisterFiberMiddlewares(
+	app *fiber.App,
+	middlewaresProps *publicProps.MiddlewaresProperties,
+) {
+	app.Use(middlewares.CORSMiddleware())
+	app.Use(middlewares.TryAuthenticateSSO(middlewaresProps))
+
+	log.Infof("Fiber middlewares registered")
+}
