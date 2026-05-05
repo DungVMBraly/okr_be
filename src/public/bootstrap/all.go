@@ -4,18 +4,23 @@ import (
 	"fmt"
 
 	_ "github.com/BralyVN/okrs-api/docs"
+	"github.com/BralyVN/okrs-api/controllers"
 	"github.com/BralyVN/okrs-api/middlewares"
 	publicProps "github.com/BralyVN/okrs-api/properties"
 	"github.com/BralyVN/okrs-api/routers"
+	adapter "github.com/BralyVN/optima-enduser-backend-adapter"
 	"github.com/BralyVN/optima-enduser-backend-adapter/properties/rabbitmq_adapter"
 	"github.com/BralyVN/optima-enduser-backend-adapter/properties/redis_adapter"
+	"github.com/BralyVN/optima-enduser-backend-core/port"
 	"github.com/BralyVN/optima-enduser-backend-core/share/helper"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/logger"
 	"github.com/gofiber/fiber/v2/middleware/recover"
 	"github.com/golibs-starter/golib"
+	golibdata "github.com/golibs-starter/golib-data"
 	"github.com/golibs-starter/golib/log"
 	"go.uber.org/fx"
+	"gorm.io/gorm"
 )
 
 // Version info – set at build time via ldflags
@@ -43,6 +48,9 @@ func All() fx.Option {
 		fx.Provide(rabbitmq_adapter.NewProperties),
 		fx.Provide(redis_adapter.NewRedisProperties),
 
+		// --- Database ---
+		golibdata.DatasourceOpt(),
+
 		// --- Fiber app ---
 		fx.Provide(newFiberApp),
 
@@ -60,6 +68,15 @@ func All() fx.Option {
 				helper.InitRedis(addr, props.Password, props.DB)
 			}
 		}),
+
+		// --- DB Migrations ---
+		fx.Invoke(func(db *gorm.DB) error { return adapter.Migrate(db) }),
+
+		// --- Team feature ---
+		fx.Provide(func(db *gorm.DB) port.ITeamRepository {
+			return adapter.NewTeamRepository(db)
+		}),
+		fx.Provide(controllers.NewTeamController),
 
 		// --- RabbitMQ consumers ---
 		fx.Invoke(middlewares.RegisterConsumers),

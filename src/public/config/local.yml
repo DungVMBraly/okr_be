@@ -17,11 +17,11 @@ app:
   datasource:
     # SQL driver. Supports: mysql, postgres, sqlite
     driver: postgres
-    host: ${DATABASE_HOST}
-    port: ${DATABASE_PORT}
-    database: ${DATABASE_NAME}
-    username: ${DATABASE_USERNAME}
-    password: ${DATABASE_PASSWORD}
+    host: 5.223.55.243
+    port: 5432
+    database: okr
+    username: app
+    password: jwE5X7Db6xy4vBE
     params: ""
     maxOpenConns: 10
     # The maximum amount of time a connection may be reused.

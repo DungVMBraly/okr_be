@@ -1,12 +1,14 @@
 package adapter
 
 import (
-	"github.com/golibs-starter/golib/log"
+	"github.com/BralyVN/optima-enduser-backend-adapter/models"
+	"gorm.io/gorm"
 )
 
-// RunMigrations runs GORM AutoMigrate for all models.
-// Extend this function as you add new domain models.
-func RunMigrations() error {
-	log.Info("[Migration] Placeholder – extend with db.AutoMigrate(...) when models are added")
-	return nil
+// Migrate runs GORM AutoMigrate for all registered models.
+func Migrate(db *gorm.DB) error {
+	return db.AutoMigrate(
+		&models.Team{},
+		&models.TeamMember{},
+	)
 }

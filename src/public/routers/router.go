@@ -2,6 +2,7 @@ package routers
 
 import (
 	"github.com/BralyVN/okrs-api/controllers"
+	"github.com/BralyVN/okrs-api/middlewares"
 	"github.com/BralyVN/okrs-api/properties"
 	"github.com/gofiber/fiber/v2"
 	"go.uber.org/fx"
@@ -12,38 +13,29 @@ type RegisterRoutesIn struct {
 	fx.In
 	App             *fiber.App
 	MiddlewareProps *properties.MiddlewaresProperties
+	TeamController  *controllers.TeamController
 }
 
 // RegisterRoutes registers all application routes.
-// Extend this function as you add new controllers and features.
 func RegisterRoutes(p RegisterRoutesIn) {
-	api := p.App.Group("/v1/api")
+	api := p.App.Group("/api/v1")
 
-	// =============================================================
-	// Example: health check endpoint (no auth required)
-	// =============================================================
 	api.Get("/health", func(c *fiber.Ctx) error {
 		return controllers.Success(c, fiber.Map{
 			"status":  "OK",
-			"service": "backend-base",
+			"service": "okrs-api",
 		})
 	})
 
-	// =============================================================
-	// Example: public route group (auth is optional / TryAuthenticateSSO)
-	// =============================================================
-	// public := api.Group("/public")
+	// Protected routes (require valid JWT)
+	protected := api.Group("")
+	protected.Use(middlewares.AuthenticateSSO(p.MiddlewareProps))
 
-	// =============================================================
-	// Example: authenticated route group (all routes require valid JWT)
-	// =============================================================
-	// protected := api.Group("/protected")
-	// protected.Use(middlewares.AuthenticateSSO(p.MiddlewareProps))
-
-	// =============================================================
-	// Add your own route groups here, e.g.:
-	// users := protected.Group("/users")
-	// users.Get("/", yourController.ListUsers)
-	// users.Post("/", yourController.CreateUser)
-	// =============================================================
+	// Teams
+	teams := protected.Group("/teams")
+	teams.Get("/", p.TeamController.List)
+	teams.Post("/", p.TeamController.Create)
+	teams.Get("/:id", p.TeamController.GetByID)
+	teams.Put("/:id", p.TeamController.Update)
+	teams.Delete("/:id", p.TeamController.Delete)
 }
