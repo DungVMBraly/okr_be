@@ -11,9 +11,10 @@ import (
 // RegisterRoutesIn is the dependency-injection input for route registration.
 type RegisterRoutesIn struct {
 	fx.In
-	App             *fiber.App
-	MiddlewareProps *properties.MiddlewaresProperties
-	TeamController  *controllers.TeamController
+	App                  *fiber.App
+	MiddlewareProps      *properties.MiddlewaresProperties
+	TeamController       *controllers.TeamController
+	TeamMemberController *controllers.TeamMemberController
 }
 
 // RegisterRoutes registers all application routes.
@@ -38,4 +39,10 @@ func RegisterRoutes(p RegisterRoutesIn) {
 	teams.Get("/:id", p.TeamController.GetByID)
 	teams.Put("/:id", p.TeamController.Update)
 	teams.Delete("/:id", p.TeamController.Delete)
+
+	// Team Members
+	members := teams.Group("/:teamId/members")
+	members.Get("/", p.TeamMemberController.List)
+	members.Post("/", p.TeamMemberController.Add)
+	members.Delete("/:memberId", p.TeamMemberController.Remove)
 }

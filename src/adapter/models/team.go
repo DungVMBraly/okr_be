@@ -13,11 +13,10 @@ func (Team) TableName() string { return "teams" }
 
 type TeamMember struct {
 	BaseModel
-	// P2: use uuid.UUID to match FK type of Team.ID
-	// P8: composite unique index prevents duplicate memberships
-	TeamID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:uq_team_member"`
-	UserID string    `gorm:"type:varchar(255);not null;uniqueIndex:uq_team_member"`
-	Role   string    `gorm:"type:varchar(50);not null;default:'member'"`
+	TeamID      uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:uq_team_member,where:deleted_at IS NULL"`
+	Username    string    `gorm:"type:varchar(255);not null;uniqueIndex:uq_team_member,where:deleted_at IS NULL"`
+	DisplayName string    `gorm:"type:varchar(255)"`
+	Role        string    `gorm:"type:varchar(50);not null"`
 }
 
 func (TeamMember) TableName() string { return "team_members" }

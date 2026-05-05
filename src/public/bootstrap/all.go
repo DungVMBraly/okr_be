@@ -78,6 +78,12 @@ func All() fx.Option {
 		}),
 		fx.Provide(controllers.NewTeamController),
 
+		// --- Team Member feature ---
+		fx.Provide(func(db *gorm.DB) port.ITeamMemberRepository {
+			return adapter.NewTeamMemberRepository(db)
+		}),
+		fx.Provide(controllers.NewTeamMemberController),
+
 		// --- RabbitMQ consumers ---
 		fx.Invoke(middlewares.RegisterConsumers),
 

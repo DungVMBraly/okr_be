@@ -7,12 +7,12 @@ import (
 )
 
 type Team struct {
-	ID          uuid.UUID
-	Name        string
-	Description *string
-	CreatedAt   time.Time
-	CreatedBy   string
-	UpdatedAt   time.Time
-	UpdatedBy   string
-	DeletedAt   *time.Time
+	ID          uuid.UUID  `json:"id"`
+	Name        string     `json:"name"`
+	Description *string    `json:"description"`
+	CreatedAt   time.Time  `json:"created_at"`
+	CreatedBy   string     `json:"created_by"`
+	UpdatedAt   time.Time  `json:"-"`
+	UpdatedBy   string     `json:"-"`
+	DeletedAt   *time.Time `json:"-"`
 }

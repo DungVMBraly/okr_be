@@ -3,6 +3,7 @@ package middlewares
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/BralyVN/okrs-api/properties"
 	"github.com/gofiber/fiber/v2"
@@ -10,6 +11,15 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jwk"
 	jwxjwt "github.com/lestrrat-go/jwx/v2/jwt"
 )
+
+func parseJWT(tokenString string, keySet jwk.Set, skewSeconds int64) (jwxjwt.Token, error) {
+	skew := time.Duration(skewSeconds) * time.Second
+	return jwxjwt.ParseString(tokenString,
+		jwxjwt.WithKeySet(keySet),
+		jwxjwt.WithValidate(true),
+		jwxjwt.WithAcceptableSkew(skew),
+	)
+}
 
 // PolicyValidator defines a custom validation function for claims
 type PolicyValidator func(claims map[string]interface{}, headers map[string]string) error
@@ -173,6 +183,10 @@ func errorBody(err error) map[string]interface{} {
 }
 
 func AuthenticateSSO(props *properties.MiddlewaresProperties) fiber.Handler {
+	bgCtx := context.Background()
+	cache := jwk.NewCache(bgCtx)
+	_ = cache.Register(props.SSOJWKSUri, jwk.WithMinRefreshInterval(15*time.Minute))
+
 	return func(c *fiber.Ctx) error {
 		authHeader := c.Get("Authorization")
 		if authHeader == "" {
@@ -184,14 +198,13 @@ func AuthenticateSSO(props *properties.MiddlewaresProperties) fiber.Handler {
 		}
 		tokenString := strings.TrimPrefix(authHeader, prefix)
 
-		// Parse and verify JWT with JWKS
 		ctx := context.Background()
-		keySet, err := jwk.Fetch(ctx, props.SSOJWKSUri)
+		keySet, err := cache.Get(ctx, props.SSOJWKSUri)
 		if err != nil {
-			return c.Status(fiber.StatusForbidden).JSON(errorBody(exception.New(403, "failed to fetch JWKS")))
+			return c.Status(fiber.StatusForbidden).JSON(errorBody(exception.New(403, "failed to fetch JWKS: "+err.Error())))
 		}
 
-		token, err := jwxjwt.ParseString(tokenString, jwxjwt.WithKeySet(keySet), jwxjwt.WithValidate(true))
+		token, err := parseJWT(tokenString, keySet, props.SSOClockSkewSeconds)
 		if err != nil {
 			return c.Status(fiber.StatusForbidden).JSON(errorBody(exception.New(403, err.Error())))
 		}
@@ -290,6 +303,10 @@ func AuthenticateSSO(props *properties.MiddlewaresProperties) fiber.Handler {
 // - Nếu token không hợp lệ: bỏ qua, không set claims.
 // Chỉ khi token hợp lệ thì mới set claims vào context.
 func TryAuthenticateSSO(props *properties.MiddlewaresProperties) fiber.Handler {
+	bgCtx := context.Background()
+	cache := jwk.NewCache(bgCtx)
+	_ = cache.Register(props.SSOJWKSUri, jwk.WithMinRefreshInterval(15*time.Minute))
+
 	return func(c *fiber.Ctx) error {
 		authHeader := c.Get("Authorization")
 		if authHeader == "" {
@@ -303,15 +320,14 @@ func TryAuthenticateSSO(props *properties.MiddlewaresProperties) fiber.Handler {
 		}
 		tokenString := strings.TrimPrefix(authHeader, prefix)
 
-		// Parse and verify JWT with JWKS
 		ctx := context.Background()
-		keySet, err := jwk.Fetch(ctx, props.SSOJWKSUri)
+		keySet, err := cache.Get(ctx, props.SSOJWKSUri)
 		if err != nil {
 			// Lỗi JWKS -> bỏ qua
 			return c.Next()
 		}
 
-		token, err := jwxjwt.ParseString(tokenString, jwxjwt.WithKeySet(keySet), jwxjwt.WithValidate(true))
+		token, err := parseJWT(tokenString, keySet, props.SSOClockSkewSeconds)
 		if err != nil {
 			// Token không hợp lệ -> bỏ qua
 			return c.Next()
