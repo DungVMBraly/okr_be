@@ -92,14 +92,14 @@ func (r *DashboardRepository) getCascadeTree(ctx context.Context, cycleID uuid.U
 	// 3. Cascade links: team → company
 	var links []models.ObjectiveCascadeLink
 	if len(teamObjIDs) > 0 {
-		r.db.WithContext(ctx).Where("team_objective_id = ANY(?)", teamObjIDs).Find(&links)
+		r.db.WithContext(ctx).Where("team_objective_id IN ?", teamObjIDs).Find(&links)
 	}
 
 	// 4. All KRs for all objectives in cycle
 	allObjIDs := append(companyObjIDs, teamObjIDs...)
 	var krs []models.KeyResult
 	if len(allObjIDs) > 0 {
-		r.db.WithContext(ctx).Where("objective_id = ANY(?) AND deleted_at IS NULL", allObjIDs).Find(&krs)
+		r.db.WithContext(ctx).Where("objective_id IN ? AND deleted_at IS NULL", allObjIDs).Find(&krs)
 	}
 
 	// 5. Latest check-in progress for all KRs
@@ -241,7 +241,7 @@ func (r *DashboardRepository) GetCompanyDashboard(ctx context.Context, cycleID u
 	// Get KRs for all objectives
 	var krs []models.KeyResult
 	if len(objIDs) > 0 {
-		r.db.WithContext(ctx).Where("objective_id = ANY(?) AND deleted_at IS NULL", objIDs).Find(&krs)
+		r.db.WithContext(ctx).Where("objective_id IN ? AND deleted_at IS NULL", objIDs).Find(&krs)
 	}
 
 	// Latest progress per KR
@@ -304,7 +304,7 @@ func (r *DashboardRepository) GetCompanyDashboard(ctx context.Context, cycleID u
 	var checkedInCount int64
 	if len(krIDs) > 0 {
 		r.db.WithContext(ctx).Model(&models.Checkin{}).
-			Where("kr_id = ANY(?) AND created_at >= ? AND created_at <= ?", krIDs, weekStart, weekEnd).
+			Where("kr_id IN ? AND created_at >= ? AND created_at <= ?", krIDs, weekStart, weekEnd).
 			Distinct("kr_id").
 			Count(&checkedInCount)
 	}
@@ -387,7 +387,7 @@ func (r *DashboardRepository) GetTeamDashboard(ctx context.Context, teamID, cycl
 	// KRs for these objectives
 	var krs []models.KeyResult
 	if len(objIDs) > 0 {
-		r.db.WithContext(ctx).Where("objective_id = ANY(?) AND deleted_at IS NULL", objIDs).Find(&krs)
+		r.db.WithContext(ctx).Where("objective_id IN ? AND deleted_at IS NULL", objIDs).Find(&krs)
 	}
 
 	krIDs := make([]uuid.UUID, len(krs))
@@ -446,7 +446,7 @@ func (r *DashboardRepository) GetTeamDashboard(ctx context.Context, teamID, cycl
 	var checkedInCount int64
 	if len(krIDs) > 0 {
 		r.db.WithContext(ctx).Model(&models.Checkin{}).
-			Where("kr_id = ANY(?) AND created_at >= ? AND created_at <= ?", krIDs, weekStart, weekEnd).
+			Where("kr_id IN ? AND created_at >= ? AND created_at <= ?", krIDs, weekStart, weekEnd).
 			Distinct("kr_id").
 			Count(&checkedInCount)
 	}
