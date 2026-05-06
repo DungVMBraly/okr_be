@@ -22,9 +22,9 @@ func NewCascadeRepository(db *gorm.DB, objectiveRepo port.IObjectiveRepository) 
 
 func (r *CascadeRepository) Create(ctx context.Context, link *entities.CascadeLink) error {
 	m := &models.ObjectiveCascadeLink{
-		TeamObjectiveID:    link.TeamObjectiveID,
-		CompanyObjectiveID: link.CompanyObjectiveID,
-		CreatedBy:          link.CreatedBy,
+		TeamObjectiveID: link.TeamObjectiveID,
+		CompanyKRID:     link.CompanyKRID,
+		CreatedBy:       link.CreatedBy,
 	}
 	if err := r.db.WithContext(ctx).Create(m).Error; err != nil {
 		return err
@@ -49,17 +49,26 @@ func (r *CascadeRepository) FindByTeamObjective(ctx context.Context, teamObjID u
 	type linkRow struct {
 		ID                 uuid.UUID `gorm:"column:id"`
 		TeamObjectiveID    uuid.UUID `gorm:"column:team_objective_id"`
+		CompanyKRID        uuid.UUID `gorm:"column:company_kr_id"`
+		CompanyKRTitle     string    `gorm:"column:company_kr_title"`
 		CompanyObjectiveID uuid.UUID `gorm:"column:company_objective_id"`
-		CompanyTitle       string    `gorm:"column:company_title"`
+		CompanyObjTitle    string    `gorm:"column:company_obj_title"`
 		CreatedAt          time.Time `gorm:"column:created_at"`
 		CreatedBy          string    `gorm:"column:created_by"`
 	}
 	var rows []linkRow
 	err := r.db.WithContext(ctx).Raw(`
-		SELECT l.id, l.team_objective_id, l.company_objective_id,
-		       o.title AS company_title, l.created_at, l.created_by
+		SELECT l.id,
+		       l.team_objective_id,
+		       l.company_kr_id,
+		       kr.title           AS company_kr_title,
+		       o.id               AS company_objective_id,
+		       o.title            AS company_obj_title,
+		       l.created_at,
+		       l.created_by
 		FROM objective_cascade_links l
-		JOIN objectives o ON o.id = l.company_objective_id AND o.deleted_at IS NULL
+		JOIN key_results kr ON kr.id = l.company_kr_id AND kr.deleted_at IS NULL
+		JOIN objectives  o  ON o.id  = kr.objective_id AND o.deleted_at IS NULL
 		WHERE l.team_objective_id = ?
 	`, teamObjID).Scan(&rows).Error
 	if err != nil {
@@ -69,20 +78,38 @@ func (r *CascadeRepository) FindByTeamObjective(ctx context.Context, teamObjID u
 		return []*entities.CascadeLink{}, nil
 	}
 
-	companyIDs := make([]uuid.UUID, len(rows))
+	// Fetch KR progress (latest checkin per KR)
+	krIDs := make([]uuid.UUID, len(rows))
 	for i, row := range rows {
-		companyIDs[i] = row.CompanyObjectiveID
+		krIDs[i] = row.CompanyKRID
 	}
-	progressMap, _ := r.objectiveRepo.CalculateProgress(ctx, companyIDs)
+	type krProg struct {
+		KrID     uuid.UUID `gorm:"column:kr_id"`
+		Progress float64   `gorm:"column:progress"`
+	}
+	var progRows []krProg
+	r.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT ON (kr_id) kr_id,
+		       progress_after::float AS progress
+		FROM checkins
+		WHERE kr_id = ANY(?)
+		ORDER BY kr_id, created_at DESC
+	`, krIDs).Scan(&progRows)
+	progressMap := make(map[uuid.UUID]float64)
+	for _, p := range progRows {
+		progressMap[p.KrID] = p.Progress
+	}
 
 	result := make([]*entities.CascadeLink, len(rows))
 	for i, row := range rows {
 		result[i] = &entities.CascadeLink{
 			ID:                 row.ID,
 			TeamObjectiveID:    row.TeamObjectiveID,
+			CompanyKRID:        row.CompanyKRID,
+			CompanyKRTitle:     row.CompanyKRTitle,
 			CompanyObjectiveID: row.CompanyObjectiveID,
-			CompanyTitle:       row.CompanyTitle,
-			CompanyProgress:    progressMap[row.CompanyObjectiveID],
+			CompanyObjTitle:    row.CompanyObjTitle,
+			CompanyProgress:    progressMap[row.CompanyKRID],
 			CreatedAt:          row.CreatedAt,
 			CreatedBy:          row.CreatedBy,
 		}
@@ -90,19 +117,34 @@ func (r *CascadeRepository) FindByTeamObjective(ctx context.Context, teamObjID u
 	return result, nil
 }
 
+// FindByCompanyObjective returns all cascade links whose company KR belongs to the given company objective.
 func (r *CascadeRepository) FindByCompanyObjective(ctx context.Context, companyObjID uuid.UUID) ([]*entities.CascadeLink, error) {
-	var ms []models.ObjectiveCascadeLink
-	if err := r.db.WithContext(ctx).Where("company_objective_id = ?", companyObjID).Find(&ms).Error; err != nil {
+	type linkRow struct {
+		ID              uuid.UUID `gorm:"column:id"`
+		TeamObjectiveID uuid.UUID `gorm:"column:team_objective_id"`
+		CompanyKRID     uuid.UUID `gorm:"column:company_kr_id"`
+		CreatedAt       time.Time `gorm:"column:created_at"`
+		CreatedBy       string    `gorm:"column:created_by"`
+	}
+	var rows []linkRow
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT l.id, l.team_objective_id, l.company_kr_id, l.created_at, l.created_by
+		FROM objective_cascade_links l
+		JOIN key_results kr ON kr.id = l.company_kr_id AND kr.deleted_at IS NULL
+		WHERE kr.objective_id = ?
+	`, companyObjID).Scan(&rows).Error
+	if err != nil {
 		return nil, err
 	}
-	result := make([]*entities.CascadeLink, len(ms))
-	for i, m := range ms {
+	result := make([]*entities.CascadeLink, len(rows))
+	for i, row := range rows {
 		result[i] = &entities.CascadeLink{
-			ID:                 m.ID,
-			TeamObjectiveID:    m.TeamObjectiveID,
-			CompanyObjectiveID: m.CompanyObjectiveID,
-			CreatedAt:          m.CreatedAt,
-			CreatedBy:          m.CreatedBy,
+			ID:                 row.ID,
+			TeamObjectiveID:    row.TeamObjectiveID,
+			CompanyKRID:        row.CompanyKRID,
+			CompanyObjectiveID: companyObjID,
+			CreatedAt:          row.CreatedAt,
+			CreatedBy:          row.CreatedBy,
 		}
 	}
 	return result, nil
@@ -117,11 +159,11 @@ func (r *CascadeRepository) CountByTeamObjective(ctx context.Context, teamObjID 
 	return count, err
 }
 
-func (r *CascadeRepository) ExistsByPair(ctx context.Context, teamObjID, companyObjID uuid.UUID) (bool, error) {
+func (r *CascadeRepository) ExistsByPair(ctx context.Context, teamObjID, companyKRID uuid.UUID) (bool, error) {
 	var count int64
 	err := r.db.WithContext(ctx).
 		Model(&models.ObjectiveCascadeLink{}).
-		Where("team_objective_id = ? AND company_objective_id = ?", teamObjID, companyObjID).
+		Where("team_objective_id = ? AND company_kr_id = ?", teamObjID, companyKRID).
 		Count(&count).Error
 	return count > 0, err
 }

@@ -17,14 +17,41 @@ func Migrate(db *gorm.DB) error {
 		&models.SnapshotKeyResult{},
 		&models.SnapshotWeeklyProgress{},
 		&models.Objective{},
-		&models.ObjectiveCascadeLink{},
-		&models.KeyResult{},
+		&models.KeyResult{},           // must come before ObjectiveCascadeLink (FK → key_results)
+		&models.ObjectiveCascadeLink{}, // cascade links team_obj → company_kr
 		&models.KRAssignee{},
 		&models.Checkin{},
 		&models.FinalNote{},
 	); err != nil {
 		return err
 	}
+
+	// Migrate objective_cascade_links: replace company_objective_id → company_kr_id.
+	// Uses IF EXISTS guards so it is idempotent on repeated startups.
+	db.Exec(`
+		DO $$
+		BEGIN
+			-- Drop old FK and column if still present from previous schema
+			IF EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_name = 'objective_cascade_links'
+				  AND column_name = 'company_objective_id'
+			) THEN
+				ALTER TABLE objective_cascade_links
+					DROP CONSTRAINT IF EXISTS objective_cascade_links_company_objective_id_fkey,
+					DROP COLUMN company_objective_id;
+			END IF;
+
+			-- Recreate unique constraint on new pair
+			IF NOT EXISTS (
+				SELECT 1 FROM pg_constraint
+				WHERE conname = 'uq_cascade_link_kr'
+			) THEN
+				ALTER TABLE objective_cascade_links
+					ADD CONSTRAINT uq_cascade_link_kr UNIQUE (team_objective_id, company_kr_id);
+			END IF;
+		END$$;
+	`)
 
 	db.Exec(`
 CREATE OR REPLACE FUNCTION check_checkin_cycle_consistency()

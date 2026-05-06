@@ -81,8 +81,8 @@ func (ctrl *ObjectiveController) Create(c *fiber.Ctx) error {
 		return Error(c, 400, "invalid cycle_id")
 	}
 
-	// Team-scoped check: leadership users creating a team objective must be team_lead.
-	if req.ObjectiveType == entities.ObjectiveTypeTeam && !share.IsAdmin(claims) {
+	// Team-scoped check: only non-admin, non-leadership users must be team_lead of that team.
+	if req.ObjectiveType == entities.ObjectiveTypeTeam && !share.IsAdmin(claims) && !share.IsLeadership(claims) {
 		teamID, parseErr := uuid.Parse(*req.TeamID)
 		if parseErr != nil {
 			return Error(c, 400, "invalid team_id")

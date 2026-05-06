@@ -70,9 +70,9 @@ func (m *mockCascadeRepo) FindTeamObjectivesWithoutLinks(ctx context.Context, cy
 	return []*entities.Objective{}, nil
 }
 
-func newCascadeApp(cascadeRepo *mockCascadeRepo, objRepo *mockObjectiveRepo) *fiber.App {
+func newCascadeApp(cascadeRepo *mockCascadeRepo, objRepo *mockObjectiveRepo, krRepo *mockKRRepo) *fiber.App {
 	app := fiber.New(fiber.Config{DisableStartupMessage: true})
-	ctrl := controllers.NewCascadeController(cascadeRepo, objRepo)
+	ctrl := controllers.NewCascadeController(cascadeRepo, objRepo, krRepo)
 	app.Use(func(c *fiber.Ctx) error {
 		c.Locals("claims", map[string]interface{}{"preferred_username": "admin"})
 		return c.Next()
@@ -87,6 +87,7 @@ func TestCascadeController_Create_Success(t *testing.T) {
 	cycleID := uuid.New()
 	teamObjID := uuid.New()
 	companyObjID := uuid.New()
+	companyKRID := uuid.New()
 
 	objRepo := &mockObjectiveRepo{
 		findByIDFn: func(ctx context.Context, id uuid.UUID) (*entities.Objective, error) {
@@ -99,8 +100,16 @@ func TestCascadeController_Create_Success(t *testing.T) {
 			return nil, gorm.ErrRecordNotFound
 		},
 	}
-	app := newCascadeApp(&mockCascadeRepo{}, objRepo)
-	body := fmt.Sprintf(`{"company_objective_id":"%s"}`, companyObjID)
+	krRepo := &mockKRRepo{
+		findByIDFn: func(ctx context.Context, id uuid.UUID) (*entities.KeyResult, error) {
+			if id == companyKRID {
+				return &entities.KeyResult{ID: companyKRID, ObjectiveID: companyObjID}, nil
+			}
+			return nil, gorm.ErrRecordNotFound
+		},
+	}
+	app := newCascadeApp(&mockCascadeRepo{}, objRepo, krRepo)
+	body := fmt.Sprintf(`{"company_kr_id":"%s"}`, companyKRID)
 	req := httptest.NewRequest("POST", fmt.Sprintf("/api/v1/objectives/%s/cascade-links", teamObjID), bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	resp, _ := app.Test(req)
@@ -113,6 +122,7 @@ func TestCascadeController_Create_DuplicatePair_Returns409(t *testing.T) {
 	cycleID := uuid.New()
 	teamObjID := uuid.New()
 	companyObjID := uuid.New()
+	companyKRID := uuid.New()
 
 	objRepo := &mockObjectiveRepo{
 		findByIDFn: func(ctx context.Context, id uuid.UUID) (*entities.Objective, error) {
@@ -122,13 +132,18 @@ func TestCascadeController_Create_DuplicatePair_Returns409(t *testing.T) {
 			return &entities.Objective{ID: companyObjID, ObjectiveType: "company", CycleID: cycleID}, nil
 		},
 	}
+	krRepo := &mockKRRepo{
+		findByIDFn: func(ctx context.Context, id uuid.UUID) (*entities.KeyResult, error) {
+			return &entities.KeyResult{ID: companyKRID, ObjectiveID: companyObjID}, nil
+		},
+	}
 	cascadeRepo := &mockCascadeRepo{
 		existsByPairFn: func(ctx context.Context, tid, cid uuid.UUID) (bool, error) {
 			return true, nil
 		},
 	}
-	app := newCascadeApp(cascadeRepo, objRepo)
-	body := fmt.Sprintf(`{"company_objective_id":"%s"}`, companyObjID)
+	app := newCascadeApp(cascadeRepo, objRepo, krRepo)
+	body := fmt.Sprintf(`{"company_kr_id":"%s"}`, companyKRID)
 	req := httptest.NewRequest("POST", fmt.Sprintf("/api/v1/objectives/%s/cascade-links", teamObjID), bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	resp, _ := app.Test(req)
@@ -145,7 +160,7 @@ func TestCascadeController_Delete_LastLink_Returns409(t *testing.T) {
 			return 1, nil
 		},
 	}
-	app := newCascadeApp(cascadeRepo, &mockObjectiveRepo{})
+	app := newCascadeApp(cascadeRepo, &mockObjectiveRepo{}, &mockKRRepo{})
 	resp, _ := app.Test(httptest.NewRequest("DELETE", fmt.Sprintf("/api/v1/objectives/%s/cascade-links/%s", teamObjID, linkID), nil))
 	if resp.StatusCode != 409 {
 		t.Fatalf("expected 409, got %d", resp.StatusCode)
@@ -160,7 +175,7 @@ func TestCascadeController_Delete_Success(t *testing.T) {
 			return 3, nil
 		},
 	}
-	app := newCascadeApp(cascadeRepo, &mockObjectiveRepo{})
+	app := newCascadeApp(cascadeRepo, &mockObjectiveRepo{}, &mockKRRepo{})
 	resp, _ := app.Test(httptest.NewRequest("DELETE", fmt.Sprintf("/api/v1/objectives/%s/cascade-links/%s", teamObjID, linkID), nil))
 	if resp.StatusCode != 200 {
 		t.Fatalf("expected 200, got %d", resp.StatusCode)
@@ -172,11 +187,11 @@ func TestCascadeController_List_ReturnsList(t *testing.T) {
 	cascadeRepo := &mockCascadeRepo{
 		findByTeamObjectiveFn: func(ctx context.Context, id uuid.UUID) ([]*entities.CascadeLink, error) {
 			return []*entities.CascadeLink{
-				{ID: uuid.New(), TeamObjectiveID: id, CompanyTitle: "Company Goal"},
+				{ID: uuid.New(), TeamObjectiveID: id, CompanyKRTitle: "Reach $1M ARR"},
 			}, nil
 		},
 	}
-	app := newCascadeApp(cascadeRepo, &mockObjectiveRepo{})
+	app := newCascadeApp(cascadeRepo, &mockObjectiveRepo{}, &mockKRRepo{})
 	resp, _ := app.Test(httptest.NewRequest("GET", fmt.Sprintf("/api/v1/objectives/%s/cascade-links", teamObjID), nil))
 	if resp.StatusCode != 200 {
 		t.Fatalf("expected 200, got %d", resp.StatusCode)

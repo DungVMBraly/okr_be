@@ -13,6 +13,7 @@ type ICascadeRepository interface {
 	FindByTeamObjective(ctx context.Context, teamObjID uuid.UUID) ([]*entities.CascadeLink, error)
 	FindByCompanyObjective(ctx context.Context, companyObjID uuid.UUID) ([]*entities.CascadeLink, error)
 	CountByTeamObjective(ctx context.Context, teamObjID uuid.UUID) (int64, error)
-	ExistsByPair(ctx context.Context, teamObjID, companyObjID uuid.UUID) (bool, error)
+	// ExistsByPair checks uniqueness of (team_objective_id, company_kr_id) pair.
+	ExistsByPair(ctx context.Context, teamObjID, companyKRID uuid.UUID) (bool, error)
 	FindTeamObjectivesWithoutLinks(ctx context.Context, cycleID uuid.UUID) ([]*entities.Objective, error)
 }

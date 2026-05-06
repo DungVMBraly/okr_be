@@ -44,3 +44,7 @@ func GetSystemRole(claims map[string]interface{}) string {
 func IsAdmin(claims map[string]interface{}) bool {
 	return GetSystemRole(claims) == SystemRoleAdmin
 }
+
+func IsLeadership(claims map[string]interface{}) bool {
+	return GetSystemRole(claims) == SystemRoleLeadership
+}

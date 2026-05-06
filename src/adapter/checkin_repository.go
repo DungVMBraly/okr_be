@@ -78,7 +78,7 @@ func (r *CheckinRepository) GetLatestProgressBatch(ctx context.Context, krIDs []
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT DISTINCT ON (kr_id) kr_id, progress_after
 		FROM checkins
-		WHERE kr_id = ANY(?)
+		WHERE kr_id IN (?)
 		ORDER BY kr_id, created_at DESC
 	`, krIDs).Scan(&rows).Error
 	if err != nil {
@@ -137,7 +137,7 @@ func (r *CheckinRepository) GetLastCheckinAtBatch(ctx context.Context, krIDs []u
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT DISTINCT ON (kr_id) kr_id, created_at
 		FROM checkins
-		WHERE kr_id = ANY(?)
+		WHERE kr_id IN (?)
 		ORDER BY kr_id, created_at DESC
 	`, krIDs).Scan(&rows).Error
 	if err != nil {
