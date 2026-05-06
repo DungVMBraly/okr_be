@@ -4,18 +4,23 @@ import (
 	"fmt"
 
 	_ "github.com/BralyVN/okrs-api/docs"
+	"github.com/BralyVN/okrs-api/controllers"
 	"github.com/BralyVN/okrs-api/middlewares"
 	publicProps "github.com/BralyVN/okrs-api/properties"
 	"github.com/BralyVN/okrs-api/routers"
+	adapter "github.com/BralyVN/optima-enduser-backend-adapter"
 	"github.com/BralyVN/optima-enduser-backend-adapter/properties/rabbitmq_adapter"
 	"github.com/BralyVN/optima-enduser-backend-adapter/properties/redis_adapter"
+	"github.com/BralyVN/optima-enduser-backend-core/port"
 	"github.com/BralyVN/optima-enduser-backend-core/share/helper"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/logger"
 	"github.com/gofiber/fiber/v2/middleware/recover"
 	"github.com/golibs-starter/golib"
+	golibdata "github.com/golibs-starter/golib-data"
 	"github.com/golibs-starter/golib/log"
 	"go.uber.org/fx"
+	"gorm.io/gorm"
 )
 
 // Version info – set at build time via ldflags
@@ -43,6 +48,9 @@ func All() fx.Option {
 		fx.Provide(rabbitmq_adapter.NewProperties),
 		fx.Provide(redis_adapter.NewRedisProperties),
 
+		// --- Database ---
+		golibdata.DatasourceOpt(),
+
 		// --- Fiber app ---
 		fx.Provide(newFiberApp),
 
@@ -60,6 +68,89 @@ func All() fx.Option {
 				helper.InitRedis(addr, props.Password, props.DB)
 			}
 		}),
+
+		// --- DB Migrations ---
+		fx.Invoke(func(db *gorm.DB) error { return adapter.Migrate(db) }),
+
+		// --- Team feature ---
+		fx.Provide(func(db *gorm.DB) port.ITeamRepository {
+			return adapter.NewTeamRepository(db)
+		}),
+		fx.Provide(controllers.NewTeamController),
+
+		// --- Team Member feature ---
+		fx.Provide(func(db *gorm.DB) port.ITeamMemberRepository {
+			return adapter.NewTeamMemberRepository(db)
+		}),
+		fx.Provide(controllers.NewTeamMemberController),
+
+		// --- Profile feature ---
+		fx.Provide(controllers.NewProfileController),
+
+		// --- Audit Log feature ---
+		fx.Provide(func(db *gorm.DB) port.IAuditLogRepository {
+			return adapter.NewAuditLogRepository(db)
+		}),
+
+		// --- Final Snapshot feature ---
+		fx.Provide(func(db *gorm.DB) port.IFinalSnapshotRepository {
+			return adapter.NewFinalSnapshotRepository(db)
+		}),
+		fx.Provide(controllers.NewSnapshotController),
+
+		// --- OKR Cycle feature ---
+		fx.Provide(func(db *gorm.DB) port.IOKRCycleRepository {
+			return adapter.NewOKRCycleRepository(db)
+		}),
+		fx.Provide(controllers.NewOKRCycleController),
+
+		// --- Objective feature ---
+		fx.Provide(func(db *gorm.DB) port.IObjectiveRepository {
+			return adapter.NewObjectiveRepository(db)
+		}),
+		fx.Provide(controllers.NewObjectiveController),
+
+		// --- Key Result feature ---
+		fx.Provide(func(db *gorm.DB) port.IKeyResultRepository {
+			return adapter.NewKeyResultRepository(db)
+		}),
+		fx.Provide(controllers.NewKeyResultController),
+
+		// --- KR Assignee feature ---
+		fx.Provide(func(db *gorm.DB) port.IKRAssigneeRepository {
+			return adapter.NewKRAssigneeRepository(db)
+		}),
+		fx.Provide(controllers.NewKRAssigneeController),
+
+		// --- Cascade Link feature ---
+		fx.Provide(func(db *gorm.DB, objRepo port.IObjectiveRepository) port.ICascadeRepository {
+			return adapter.NewCascadeRepository(db, objRepo)
+		}),
+		fx.Provide(controllers.NewCascadeController),
+
+		// --- Dashboard feature ---
+		fx.Provide(func(db *gorm.DB) port.IDashboardRepository {
+			return adapter.NewDashboardRepository(db)
+		}),
+		fx.Provide(controllers.NewDashboardController),
+
+		// --- Checkin feature ---
+		fx.Provide(func(db *gorm.DB) port.ICheckinRepository {
+			return adapter.NewCheckinRepository(db)
+		}),
+		fx.Provide(controllers.NewCheckinController),
+
+		// --- Final Note feature ---
+		fx.Provide(func(db *gorm.DB) port.IFinalNoteRepository {
+			return adapter.NewFinalNoteRepository(db)
+		}),
+		fx.Provide(controllers.NewFinalNoteController),
+
+		// --- Audit Log Controller ---
+		fx.Provide(controllers.NewAuditLogController),
+
+		// --- Team Role Middleware ---
+		fx.Provide(middlewares.NewTeamRoleMiddleware),
 
 		// --- RabbitMQ consumers ---
 		fx.Invoke(middlewares.RegisterConsumers),

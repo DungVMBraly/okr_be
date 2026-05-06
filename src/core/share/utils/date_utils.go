@@ -129,3 +129,14 @@ func DaysBetween(t1, t2 time.Time) int {
 	diff := t2.Sub(t1)
 	return int(diff.Hours() / 24)
 }
+
+// CalculateWeekNumber returns week number relative to cycle start (1-based).
+func CalculateWeekNumber(cycleStart, checkinDate time.Time) int {
+	start := cycleStart.Truncate(24 * time.Hour)
+	check := checkinDate.Truncate(24 * time.Hour)
+	days := int(check.Sub(start).Hours() / 24)
+	if days < 0 {
+		days = 0
+	}
+	return (days / 7) + 1
+}

@@ -18,6 +18,14 @@ func Success(c *fiber.Ctx, data interface{}) error {
 	})
 }
 
+// Success201 creates a 201 Created success response (use for POST that creates a resource)
+func Success201(c *fiber.Ctx, data interface{}) error {
+	return c.Status(201).JSON(fiber.Map{
+		"success": true,
+		"data":    data,
+	})
+}
+
 // SuccessWithPagination creates a paginated success response
 func SuccessWithPagination(c *fiber.Ctx, data interface{}, total int64, page, pageSize int) error {
 	return c.Status(200).JSON(fiber.Map{

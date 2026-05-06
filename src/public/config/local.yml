@@ -9,19 +9,19 @@ app:
     CertFile: "/app/certs/fullchain.pem"
     KeyFile: "/app/certs/privkey.pem"
   middlewares:
-    AuthenticationEnabled: true
-    SSORequiredAudience: "App-Optima"
-    SSORequiredIssuer: "https://api.sso.bralyvn.com"
-    SSOJWKSUri: "https://api.sso.bralyvn.com/.well-known/jwks"
-    SSOClockSkewSeconds: 60
+    authentication_enabled: true
+    sso_required_audience: "Admin_sso"
+    sso_required_issuer: "https://api.sso.bralyvn.com"
+    sso_jwks_uri: "https://api.sso.bralyvn.com/.well-known/jwks"
+    sso_clock_skew_seconds: 60
   datasource:
     # SQL driver. Supports: mysql, postgres, sqlite
     driver: postgres
-    host: ${DATABASE_HOST}
-    port: ${DATABASE_PORT}
-    database: ${DATABASE_NAME}
-    username: ${DATABASE_USERNAME}
-    password: ${DATABASE_PASSWORD}
+    host: 5.223.55.243
+    port: 5432
+    database: okr
+    username: app
+    password: jwE5X7Db6xy4vBE
     params: ""
     maxOpenConns: 10
     # The maximum amount of time a connection may be reused.
