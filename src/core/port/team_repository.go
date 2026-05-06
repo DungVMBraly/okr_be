@@ -14,4 +14,6 @@ type ITeamRepository interface {
 	Update(ctx context.Context, team *entities.Team) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	ExistsByName(ctx context.Context, name string, excludeID *uuid.UUID) (bool, error)
+	GetTeamRole(ctx context.Context, teamID uuid.UUID, username string) (string, error)
+	FindMembershipsByUsername(ctx context.Context, username string) ([]*entities.TeamMember, error)
 }

@@ -84,6 +84,74 @@ func All() fx.Option {
 		}),
 		fx.Provide(controllers.NewTeamMemberController),
 
+		// --- Profile feature ---
+		fx.Provide(controllers.NewProfileController),
+
+		// --- Audit Log feature ---
+		fx.Provide(func(db *gorm.DB) port.IAuditLogRepository {
+			return adapter.NewAuditLogRepository(db)
+		}),
+
+		// --- Final Snapshot feature ---
+		fx.Provide(func(db *gorm.DB) port.IFinalSnapshotRepository {
+			return adapter.NewFinalSnapshotRepository(db)
+		}),
+		fx.Provide(controllers.NewSnapshotController),
+
+		// --- OKR Cycle feature ---
+		fx.Provide(func(db *gorm.DB) port.IOKRCycleRepository {
+			return adapter.NewOKRCycleRepository(db)
+		}),
+		fx.Provide(controllers.NewOKRCycleController),
+
+		// --- Objective feature ---
+		fx.Provide(func(db *gorm.DB) port.IObjectiveRepository {
+			return adapter.NewObjectiveRepository(db)
+		}),
+		fx.Provide(controllers.NewObjectiveController),
+
+		// --- Key Result feature ---
+		fx.Provide(func(db *gorm.DB) port.IKeyResultRepository {
+			return adapter.NewKeyResultRepository(db)
+		}),
+		fx.Provide(controllers.NewKeyResultController),
+
+		// --- KR Assignee feature ---
+		fx.Provide(func(db *gorm.DB) port.IKRAssigneeRepository {
+			return adapter.NewKRAssigneeRepository(db)
+		}),
+		fx.Provide(controllers.NewKRAssigneeController),
+
+		// --- Cascade Link feature ---
+		fx.Provide(func(db *gorm.DB, objRepo port.IObjectiveRepository) port.ICascadeRepository {
+			return adapter.NewCascadeRepository(db, objRepo)
+		}),
+		fx.Provide(controllers.NewCascadeController),
+
+		// --- Dashboard feature ---
+		fx.Provide(func(db *gorm.DB) port.IDashboardRepository {
+			return adapter.NewDashboardRepository(db)
+		}),
+		fx.Provide(controllers.NewDashboardController),
+
+		// --- Checkin feature ---
+		fx.Provide(func(db *gorm.DB) port.ICheckinRepository {
+			return adapter.NewCheckinRepository(db)
+		}),
+		fx.Provide(controllers.NewCheckinController),
+
+		// --- Final Note feature ---
+		fx.Provide(func(db *gorm.DB) port.IFinalNoteRepository {
+			return adapter.NewFinalNoteRepository(db)
+		}),
+		fx.Provide(controllers.NewFinalNoteController),
+
+		// --- Audit Log Controller ---
+		fx.Provide(controllers.NewAuditLogController),
+
+		// --- Team Role Middleware ---
+		fx.Provide(middlewares.NewTeamRoleMiddleware),
+
 		// --- RabbitMQ consumers ---
 		fx.Invoke(middlewares.RegisterConsumers),
 

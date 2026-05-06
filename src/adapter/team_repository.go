@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/BralyVN/optima-enduser-backend-adapter/models"
@@ -96,6 +97,53 @@ func (r *TeamRepository) ExistsByName(ctx context.Context, name string, excludeI
 		return false, err
 	}
 	return count > 0, nil
+}
+
+func (r *TeamRepository) GetTeamRole(ctx context.Context, teamID uuid.UUID, username string) (string, error) {
+	var member models.TeamMember
+	err := r.db.WithContext(ctx).
+		Where("team_id = ? AND username = ? AND deleted_at IS NULL", teamID, username).
+		First(&member).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return member.Role, nil
+}
+
+func (r *TeamRepository) FindMembershipsByUsername(ctx context.Context, username string) ([]*entities.TeamMember, error) {
+	var ms []models.TeamMember
+	if err := r.db.WithContext(ctx).
+		Where("username = ? AND deleted_at IS NULL", username).
+		Find(&ms).Error; err != nil {
+		return nil, err
+	}
+	result := make([]*entities.TeamMember, len(ms))
+	for i := range ms {
+		result[i] = toTeamMemberEntityFromTeamRepo(&ms[i])
+	}
+	return result, nil
+}
+
+func toTeamMemberEntityFromTeamRepo(m *models.TeamMember) *entities.TeamMember {
+	e := &entities.TeamMember{
+		ID:          m.ID,
+		TeamID:      m.TeamID,
+		Username:    m.Username,
+		DisplayName: m.DisplayName,
+		Role:        m.Role,
+		CreatedAt:   m.CreatedAt,
+		CreatedBy:   m.CreatedBy,
+		UpdatedAt:   m.UpdatedAt,
+		UpdatedBy:   m.UpdatedBy,
+	}
+	if m.DeletedAt.Valid {
+		t := m.DeletedAt.Time
+		e.DeletedAt = &t
+	}
+	return e
 }
 
 func toTeamModel(e *entities.Team) models.Team {

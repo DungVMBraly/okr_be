@@ -68,6 +68,33 @@ func (r *TeamMemberRepository) SoftDelete(ctx context.Context, id uuid.UUID) err
 	return nil
 }
 
+func (r *TeamMemberRepository) FindAllByUsername(ctx context.Context, username string) ([]*entities.TeamMemberWithTeam, error) {
+	type row struct {
+		TeamID   string
+		TeamName string
+		Role     string
+	}
+	var rows []row
+	err := r.db.WithContext(ctx).
+		Table("team_members tm").
+		Select("CAST(tm.team_id AS TEXT) AS team_id, t.name AS team_name, tm.role").
+		Joins("JOIN teams t ON t.id = tm.team_id AND t.deleted_at IS NULL").
+		Where("tm.username = ? AND tm.deleted_at IS NULL", username).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*entities.TeamMemberWithTeam, 0, len(rows))
+	for _, r := range rows {
+		result = append(result, &entities.TeamMemberWithTeam{
+			TeamID:   r.TeamID,
+			TeamName: r.TeamName,
+			Role:     r.Role,
+		})
+	}
+	return result, nil
+}
+
 func (r *TeamMemberRepository) ExistsByTeamAndUsername(ctx context.Context, teamID uuid.UUID, username string) (bool, error) {
 	var count int64
 	if err := r.db.WithContext(ctx).Model(&models.TeamMember{}).
