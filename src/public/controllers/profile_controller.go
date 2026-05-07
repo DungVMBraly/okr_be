@@ -65,13 +65,13 @@ func (ctrl *ProfileController) GetMe(c *fiber.Ctx) error {
 }
 
 type myKRResponse struct {
-	ID             uuid.UUID  `json:"id"`
-	Title          string     `json:"title"`
-	ObjectiveID    uuid.UUID  `json:"objective_id"`
-	ObjectiveTitle string     `json:"objective_title"`
-	CurrentProgress int       `json:"current_progress"`
-	LastCheckinAt  *time.Time `json:"last_checkin_at"`
-	Status         string     `json:"status"`
+	ID              uuid.UUID  `json:"id"`
+	Title           string     `json:"title"`
+	ObjectiveID     uuid.UUID  `json:"objective_id"`
+	ObjectiveTitle  string     `json:"objective_title"`
+	CurrentProgress int        `json:"current_progress"`
+	LastCheckinAt   *time.Time `json:"last_checkin_at"`
+	Status          string     `json:"status"`
 }
 
 // GetMyKeyResults godoc
