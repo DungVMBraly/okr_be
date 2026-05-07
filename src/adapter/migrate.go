@@ -77,5 +77,22 @@ CREATE TRIGGER trg_checkin_cycle_consistency
     FOR EACH ROW EXECUTE FUNCTION check_checkin_cycle_consistency();
 `)
 
+	// team_members.user_id was removed from the GORM model but the column still
+	// exists on the remote DB with a NOT NULL constraint, blocking every INSERT.
+	// Drop the constraint so the column accepts NULL while legacy rows are unaffected.
+	// Idempotent: no-op if column doesn't exist or is already nullable.
+	db.Exec(`ALTER TABLE team_members ALTER COLUMN user_id DROP NOT NULL`)
+
+	// Ensure the partial unique index exists with the correct WHERE clause.
+	// GORM AutoMigrate does not reliably create partial indices on PostgreSQL,
+	// so we manage it manually. We drop and recreate to guarantee the WHERE
+	// clause is present — idempotent because deleted rows allow re-adds.
+	db.Exec(`DROP INDEX IF EXISTS uq_team_member`)
+	db.Exec(`
+CREATE UNIQUE INDEX uq_team_member
+ON team_members (team_id, username)
+WHERE deleted_at IS NULL
+`)
+
 	return nil
 }

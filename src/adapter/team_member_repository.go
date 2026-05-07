@@ -95,16 +95,6 @@ func (r *TeamMemberRepository) FindAllByUsername(ctx context.Context, username s
 	return result, nil
 }
 
-func (r *TeamMemberRepository) ExistsByTeamAndUsername(ctx context.Context, teamID uuid.UUID, username string) (bool, error) {
-	var count int64
-	if err := r.db.WithContext(ctx).Model(&models.TeamMember{}).
-		Where("team_id = ? AND username = ?", teamID, username).
-		Count(&count).Error; err != nil {
-		return false, err
-	}
-	return count > 0, nil
-}
-
 func toTeamMemberModel(e *entities.TeamMember) models.TeamMember {
 	return models.TeamMember{
 		BaseModel: models.BaseModel{
