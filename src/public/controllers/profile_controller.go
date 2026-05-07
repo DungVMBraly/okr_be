@@ -65,13 +65,16 @@ func (ctrl *ProfileController) GetMe(c *fiber.Ctx) error {
 }
 
 type myKRResponse struct {
-	ID              uuid.UUID  `json:"id"`
-	Title           string     `json:"title"`
-	ObjectiveID     uuid.UUID  `json:"objective_id"`
-	ObjectiveTitle  string     `json:"objective_title"`
-	CurrentProgress int        `json:"current_progress"`
-	LastCheckinAt   *time.Time `json:"last_checkin_at"`
-	Status          string     `json:"status"`
+	ID                uuid.UUID  `json:"id"`
+	Title             string     `json:"title"`
+	ObjectiveID       uuid.UUID  `json:"objective_id"`
+	ObjectiveTitle    string     `json:"objective_title"`
+	TargetValue       *float64   `json:"target_value,omitempty"`
+	Unit              string     `json:"unit,omitempty"`
+	CurrentProgress   int        `json:"current_progress"`
+	LatestActualValue *float64   `json:"latest_actual_value,omitempty"`
+	LastCheckinAt     *time.Time `json:"last_checkin_at"`
+	Status            string     `json:"status"`
 }
 
 // GetMyKeyResults godoc
@@ -111,7 +114,7 @@ func (ctrl *ProfileController) GetMyKeyResults(c *fiber.Ctx) error {
 		krIDs[i] = kr.ID
 	}
 
-	progressMap, err := ctrl.checkinRepo.GetLatestProgressBatch(c.Context(), krIDs)
+	latestMap, err := ctrl.krRepo.GetLatestCheckinBatch(c.Context(), krIDs)
 	if err != nil {
 		return Error(c, 500, "failed to load progress")
 	}
@@ -136,14 +139,18 @@ func (ctrl *ProfileController) GetMyKeyResults(c *fiber.Ctx) error {
 
 	result := make([]myKRResponse, len(krs))
 	for i, kr := range krs {
+		ci := latestMap[kr.ID]
 		result[i] = myKRResponse{
-			ID:              kr.ID,
-			Title:           kr.Title,
-			ObjectiveID:     kr.ObjectiveID,
-			ObjectiveTitle:  objTitleMap[kr.ObjectiveID],
-			CurrentProgress: progressMap[kr.ID],
-			LastCheckinAt:   lastCheckinMap[kr.ID],
-			Status:          kr.Status,
+			ID:                kr.ID,
+			Title:             kr.Title,
+			ObjectiveID:       kr.ObjectiveID,
+			ObjectiveTitle:    objTitleMap[kr.ObjectiveID],
+			TargetValue:       kr.TargetValue,
+			Unit:              kr.Unit,
+			CurrentProgress:   ci.Progress,
+			LatestActualValue: ci.ActualValue,
+			LastCheckinAt:     lastCheckinMap[kr.ID],
+			Status:            kr.Status,
 		}
 	}
 	return Success(c, result)

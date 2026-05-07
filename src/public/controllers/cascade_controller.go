@@ -106,6 +106,19 @@ func (ctrl *CascadeController) List(c *fiber.Ctx) error {
 	return Success(c, links)
 }
 
+// GetCommittedObjectivesByKR GET /api/v1/key-results/:id/cascade-committed
+func (ctrl *CascadeController) GetCommittedObjectivesByKR(c *fiber.Ctx) error {
+	krID, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return Error(c, 400, "invalid key result id")
+	}
+	result, err := ctrl.cascadeRepo.FindCommittedObjectivesByKRID(c.Context(), krID)
+	if err != nil {
+		return Error(c, 500, err.Error())
+	}
+	return Success(c, result)
+}
+
 // Delete DELETE /api/v1/objectives/:teamObjId/cascade-links/:linkId
 func (ctrl *CascadeController) Delete(c *fiber.Ctx) error {
 	teamObjID, err := uuid.Parse(c.Params("teamObjId"))
