@@ -23,6 +23,8 @@ func (r *KeyResultRepository) Create(ctx context.Context, kr *entities.KeyResult
 		Title:         kr.Title,
 		Description:   kr.Description,
 		OwnerUsername: kr.OwnerUsername,
+		TargetValue:   kr.TargetValue,
+		Unit:          kr.Unit,
 		Status:        entities.KeyResultStatusActive,
 	}
 	m.CreatedBy = kr.CreatedBy
@@ -62,6 +64,8 @@ func (r *KeyResultRepository) Update(ctx context.Context, kr *entities.KeyResult
 			"title":          kr.Title,
 			"description":    kr.Description,
 			"owner_username": kr.OwnerUsername,
+			"target_value":   kr.TargetValue,
+			"unit":           kr.Unit,
 			"updated_by":     kr.UpdatedBy,
 		}).Error
 }
@@ -184,6 +188,8 @@ func toKeyResultEntity(m *models.KeyResult) *entities.KeyResult {
 		Title:         m.Title,
 		Description:   m.Description,
 		OwnerUsername: m.OwnerUsername,
+		TargetValue:   m.TargetValue,
+		Unit:          m.Unit,
 		Status:        m.Status,
 		CreatedAt:     m.CreatedAt,
 		CreatedBy:     m.CreatedBy,

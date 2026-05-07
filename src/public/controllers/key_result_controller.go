@@ -46,9 +46,11 @@ func (ctrl *KeyResultController) Create(c *fiber.Ctx) error {
 	}
 
 	var req struct {
-		Title         string `json:"title"`
-		Description   string `json:"description"`
-		OwnerUsername string `json:"owner_username"`
+		Title         string   `json:"title"`
+		Description   string   `json:"description"`
+		OwnerUsername string   `json:"owner_username"`
+		TargetValue   *float64 `json:"target_value"`
+		Unit          string   `json:"unit"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return Error(c, 400, "invalid request body")
@@ -68,6 +70,8 @@ func (ctrl *KeyResultController) Create(c *fiber.Ctx) error {
 		Title:         strings.TrimSpace(req.Title),
 		Description:   strings.TrimSpace(req.Description),
 		OwnerUsername: strings.TrimSpace(req.OwnerUsername),
+		TargetValue:   req.TargetValue,
+		Unit:          strings.TrimSpace(req.Unit),
 		CreatedBy:     username,
 	}
 	if err := ctrl.krRepo.Create(c.Context(), kr); err != nil {
@@ -151,9 +155,11 @@ func (ctrl *KeyResultController) Update(c *fiber.Ctx) error {
 	}
 
 	var req struct {
-		Title         string `json:"title"`
-		Description   string `json:"description"`
-		OwnerUsername string `json:"owner_username"`
+		Title         string   `json:"title"`
+		Description   string   `json:"description"`
+		OwnerUsername string   `json:"owner_username"`
+		TargetValue   *float64 `json:"target_value"`
+		Unit          string   `json:"unit"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return Error(c, 400, "invalid request body")
@@ -171,6 +177,8 @@ func (ctrl *KeyResultController) Update(c *fiber.Ctx) error {
 	kr.Title = strings.TrimSpace(req.Title)
 	kr.Description = strings.TrimSpace(req.Description)
 	kr.OwnerUsername = strings.TrimSpace(req.OwnerUsername)
+	kr.TargetValue = req.TargetValue
+	kr.Unit = strings.TrimSpace(req.Unit)
 	kr.UpdatedBy = username
 
 	if err := ctrl.krRepo.Update(c.Context(), kr); err != nil {

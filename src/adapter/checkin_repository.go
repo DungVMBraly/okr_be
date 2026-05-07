@@ -28,6 +28,8 @@ func (r *CheckinRepository) Create(ctx context.Context, checkin *entities.Checki
 		WeekNumber:     int16(checkin.WeekNumber),
 		ProgressBefore: int16(checkin.ProgressBefore),
 		ProgressAfter:  int16(checkin.ProgressAfter),
+		ActualValue:    checkin.ActualValue,
+		ActualUnit:     checkin.ActualUnit,
 		Note:           checkin.Note,
 		CreatedBy:      checkin.CreatedBy,
 	}
@@ -160,6 +162,8 @@ func toCheckinEntity(m *models.Checkin) *entities.Checkin {
 		WeekNumber:     int(m.WeekNumber),
 		ProgressBefore: int(m.ProgressBefore),
 		ProgressAfter:  int(m.ProgressAfter),
+		ActualValue:    m.ActualValue,
+		ActualUnit:     m.ActualUnit,
 		Note:           m.Note,
 		CreatedAt:      m.CreatedAt,
 		CreatedBy:      m.CreatedBy,

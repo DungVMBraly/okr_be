@@ -34,8 +34,10 @@ func NewCheckinController(
 }
 
 type submitCheckinRequest struct {
-	Progress int    `json:"progress"`
-	Note     string `json:"note"`
+	Progress    int      `json:"progress"`
+	ActualValue *float64 `json:"actual_value"`
+	ActualUnit  string   `json:"actual_unit"`
+	Note        string   `json:"note"`
 }
 
 // SubmitCheckin godoc
@@ -109,6 +111,8 @@ func (ctrl *CheckinController) SubmitCheckin(c *fiber.Ctx) error {
 		WeekNumber:     weekNumber,
 		ProgressBefore: progressBefore,
 		ProgressAfter:  req.Progress,
+		ActualValue:    req.ActualValue,
+		ActualUnit:     req.ActualUnit,
 		Note:           req.Note,
 		CreatedBy:      username,
 	}

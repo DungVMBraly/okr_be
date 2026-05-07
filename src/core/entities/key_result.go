@@ -18,6 +18,8 @@ type KeyResult struct {
 	Title           string     `json:"title"`
 	Description     string     `json:"description,omitempty"`
 	OwnerUsername   string     `json:"owner_username"`
+	TargetValue     *float64   `json:"target_value,omitempty"`
+	Unit            string     `json:"unit,omitempty"`
 	Status          string     `json:"status"`
 	CurrentProgress int        `json:"current_progress"` // computed from checkins, not stored
 	NoProgress      bool       `json:"no_progress"`      // true when CurrentProgress == 0
