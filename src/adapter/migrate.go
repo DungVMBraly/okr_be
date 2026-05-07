@@ -20,6 +20,7 @@ func Migrate(db *gorm.DB) error {
 		&models.KeyResult{},           // must come before ObjectiveCascadeLink (FK → key_results)
 		&models.ObjectiveCascadeLink{}, // cascade links team_obj → company_kr
 		&models.KRAssignee{},
+		&models.ObjectiveAssignee{},
 		&models.Checkin{},
 		&models.FinalNote{},
 	); err != nil {
