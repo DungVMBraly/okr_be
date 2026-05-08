@@ -69,17 +69,18 @@ func (ctrl *ProfileController) GetMe(c *fiber.Ctx) error {
 }
 
 type myKRResponse struct {
-	ID                  uuid.UUID  `json:"id"`
-	Title               string     `json:"title"`
-	ObjectiveID         uuid.UUID  `json:"objective_id"`
-	ObjectiveTitle      string     `json:"objective_title"`
-	TargetValue         *float64   `json:"target_value,omitempty"`
-	Unit                string     `json:"unit,omitempty"`
-	CurrentProgress     int        `json:"current_progress"`
-	LatestActualValue   *float64   `json:"latest_actual_value,omitempty"`
-	LastCheckinAt       *time.Time `json:"last_checkin_at"`
-	Status              string     `json:"status"`
-	CheckedInThisWeek   bool       `json:"checked_in_this_week"`
+	ID                  uuid.UUID                    `json:"id"`
+	Title               string                       `json:"title"`
+	ObjectiveID         uuid.UUID                    `json:"objective_id"`
+	ObjectiveTitle      string                       `json:"objective_title"`
+	CompanyLinks        []entities.CompanyLinkSummary `json:"company_links,omitempty"`
+	TargetValue         *float64                     `json:"target_value,omitempty"`
+	Unit                string                       `json:"unit,omitempty"`
+	CurrentProgress     int                          `json:"current_progress"`
+	LatestActualValue   *float64                     `json:"latest_actual_value,omitempty"`
+	LastCheckinAt       *time.Time                   `json:"last_checkin_at"`
+	Status              string                       `json:"status"`
+	CheckedInThisWeek   bool                         `json:"checked_in_this_week"`
 }
 
 // GetMyKeyResults godoc
@@ -129,18 +130,21 @@ func (ctrl *ProfileController) GetMyKeyResults(c *fiber.Ctx) error {
 		return Error(c, 500, "failed to load checkin times")
 	}
 
-	// batch-load objective titles: collect unique objective IDs
+	// batch-load objective titles + cascade links
 	objIDSet := make(map[uuid.UUID]struct{})
 	for _, kr := range krs {
 		objIDSet[kr.ObjectiveID] = struct{}{}
 	}
+	objIDs := make([]uuid.UUID, 0, len(objIDSet))
 	objTitleMap := make(map[uuid.UUID]string, len(objIDSet))
 	for objID := range objIDSet {
 		obj, err := ctrl.objectiveRepo.FindByID(c.Context(), objID)
 		if err == nil {
 			objTitleMap[objID] = obj.Title
+			objIDs = append(objIDs, objID)
 		}
 	}
+	cascadeMap, _ := ctrl.objectiveRepo.GetCascadeLinks(c.Context(), objIDs)
 
 	cycle, err := ctrl.cycleRepo.FindByID(c.Context(), cycleID)
 	if err != nil {
@@ -155,11 +159,16 @@ func (ctrl *ProfileController) GetMyKeyResults(c *fiber.Ctx) error {
 	result := make([]myKRResponse, len(krs))
 	for i, kr := range krs {
 		ci := latestMap[kr.ID]
+		links := cascadeMap[kr.ObjectiveID]
+		if links == nil {
+			links = []entities.CompanyLinkSummary{}
+		}
 		result[i] = myKRResponse{
 			ID:                  kr.ID,
 			Title:               kr.Title,
 			ObjectiveID:         kr.ObjectiveID,
 			ObjectiveTitle:      objTitleMap[kr.ObjectiveID],
+			CompanyLinks:        links,
 			TargetValue:         kr.TargetValue,
 			Unit:                kr.Unit,
 			CurrentProgress:     ci.Progress,
