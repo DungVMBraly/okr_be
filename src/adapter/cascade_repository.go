@@ -92,7 +92,7 @@ func (r *CascadeRepository) FindByTeamObjective(ctx context.Context, teamObjID u
 		SELECT DISTINCT ON (kr_id) kr_id,
 		       progress_after::float AS progress
 		FROM checkins
-		WHERE kr_id = ANY(?)
+		WHERE kr_id IN (?)
 		ORDER BY kr_id, created_at DESC
 	`, krIDs).Scan(&progRows)
 	progressMap := make(map[uuid.UUID]float64)
@@ -228,7 +228,7 @@ func (r *CascadeRepository) FindCommittedObjectivesByKRID(ctx context.Context, c
 	r.db.WithContext(ctx).Raw(`
 		SELECT id, objective_id, title, owner_username
 		FROM key_results
-		WHERE objective_id = ANY(?) AND deleted_at IS NULL AND status != 'cancelled'
+		WHERE objective_id IN (?) AND deleted_at IS NULL AND status != 'cancelled'
 		ORDER BY created_at
 	`, objIDs).Scan(&krRows)
 
@@ -247,7 +247,7 @@ func (r *CascadeRepository) FindCommittedObjectivesByKRID(ctx context.Context, c
 		r.db.WithContext(ctx).Raw(`
 			SELECT DISTINCT ON (kr_id) kr_id, progress_after AS progress
 			FROM checkins
-			WHERE kr_id = ANY(?)
+			WHERE kr_id IN (?)
 			ORDER BY kr_id, created_at DESC
 		`, krIDList).Scan(&progRows)
 		for _, p := range progRows {
