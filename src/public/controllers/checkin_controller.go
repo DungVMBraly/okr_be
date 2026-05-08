@@ -2,6 +2,8 @@ package controllers
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"time"
 
 	"github.com/BralyVN/optima-enduser-backend-core/entities"
@@ -17,6 +19,7 @@ type CheckinController struct {
 	krRepo        port.IKeyResultRepository
 	objectiveRepo port.IObjectiveRepository
 	cycleRepo     port.IOKRCycleRepository
+	auditRepo     port.IAuditLogRepository
 }
 
 func NewCheckinController(
@@ -24,18 +27,22 @@ func NewCheckinController(
 	krRepo port.IKeyResultRepository,
 	objectiveRepo port.IObjectiveRepository,
 	cycleRepo port.IOKRCycleRepository,
+	auditRepo port.IAuditLogRepository,
 ) *CheckinController {
 	return &CheckinController{
 		checkinRepo:   checkinRepo,
 		krRepo:        krRepo,
 		objectiveRepo: objectiveRepo,
 		cycleRepo:     cycleRepo,
+		auditRepo:     auditRepo,
 	}
 }
 
 type submitCheckinRequest struct {
-	Progress int    `json:"progress"`
-	Note     string `json:"note"`
+	Progress    int      `json:"progress"`
+	ActualValue *float64 `json:"actual_value"`
+	ActualUnit  string   `json:"actual_unit"`
+	Note        string   `json:"note"`
 }
 
 // SubmitCheckin godoc
@@ -63,9 +70,6 @@ func (ctrl *CheckinController) SubmitCheckin(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil {
 		return Error(c, 400, "invalid request body")
 	}
-	if req.Progress < 0 || req.Progress > 100 {
-		return Error(c, 400, "progress must be between 0 and 100")
-	}
 
 	kr, err := ctrl.krRepo.FindByID(c.Context(), krID)
 	if err != nil {
@@ -73,6 +77,19 @@ func (ctrl *CheckinController) SubmitCheckin(c *fiber.Ctx) error {
 			return Error(c, 404, "key result not found")
 		}
 		return Error(c, 500, "failed to load key result")
+	}
+
+	progressAfter := req.Progress
+	if req.ActualValue != nil && kr.TargetValue != nil && *kr.TargetValue > 0 {
+		calculated := int(math.Round(*req.ActualValue / *kr.TargetValue * 100))
+		if calculated > 100 {
+			calculated = 100
+		} else if calculated < 0 {
+			calculated = 0
+		}
+		progressAfter = calculated
+	} else if req.Progress < 0 || req.Progress > 100 {
+		return Error(c, 400, "progress must be between 0 and 100")
 	}
 
 	obj, err := ctrl.objectiveRepo.FindByID(c.Context(), kr.ObjectiveID)
@@ -108,13 +125,23 @@ func (ctrl *CheckinController) SubmitCheckin(c *fiber.Ctx) error {
 		Submitter:      username,
 		WeekNumber:     weekNumber,
 		ProgressBefore: progressBefore,
-		ProgressAfter:  req.Progress,
+		ProgressAfter:  progressAfter,
+		ActualValue:    req.ActualValue,
+		ActualUnit:     req.ActualUnit,
 		Note:           req.Note,
 		CreatedBy:      username,
 	}
 	if err := ctrl.checkinRepo.Create(c.Context(), checkin); err != nil {
 		return Error(c, 500, "failed to create checkin")
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   krID,
+		Actor:      username,
+		Action:     "checkin",
+		NewValue:   fmt.Sprintf(`{"progress_before":%d,"progress_after":%d}`, progressBefore, progressAfter),
+		CreatedBy:  username,
+	})
 	return Success201(c, checkin)
 }
 

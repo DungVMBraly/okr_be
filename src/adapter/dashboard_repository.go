@@ -15,6 +15,7 @@ import (
 
 // --- Cascade Tree DTOs ---
 
+// CascadeTreeKR is a team-level KR (leaf node).
 type CascadeTreeKR struct {
 	ID              uuid.UUID `json:"id"`
 	Title           string    `json:"title"`
@@ -33,12 +34,21 @@ type CascadeTreeTeamObj struct {
 	KeyResults    []*CascadeTreeKR `json:"key_results"`
 }
 
-type CascadeTreeCompanyObj struct {
+// CascadeTreeCompanyKR is a company-level KR that team objectives commit to.
+type CascadeTreeCompanyKR struct {
 	ID             uuid.UUID             `json:"id"`
 	Title          string                `json:"title"`
 	OwnerUsername  string                `json:"owner_username"`
-	Progress       float64               `json:"progress"`
+	Progress       float64               `json:"current_progress"`
 	TeamObjectives []*CascadeTreeTeamObj `json:"team_objectives"`
+}
+
+type CascadeTreeCompanyObj struct {
+	ID            uuid.UUID               `json:"id"`
+	Title         string                  `json:"title"`
+	OwnerUsername string                  `json:"owner_username"`
+	Progress      float64                 `json:"progress"`   // avg of own KRs
+	KeyResults    []*CascadeTreeCompanyKR `json:"key_results"` // company KRs with nested team objs
 }
 
 // --- Dashboard Repository ---
@@ -56,9 +66,8 @@ func (r *DashboardRepository) GetCascadeTree(ctx context.Context, cycleID uuid.U
 	return r.getCascadeTree(ctx, cycleID)
 }
 
-// getCascadeTreeTyped is the typed version used internally.
 func (r *DashboardRepository) getCascadeTree(ctx context.Context, cycleID uuid.UUID) ([]*CascadeTreeCompanyObj, error) {
-	// 1. All company objectives for cycle
+	// 1. Company objectives
 	var companyObjs []models.Objective
 	if err := r.db.WithContext(ctx).
 		Where("cycle_id = ? AND objective_type = 'company' AND deleted_at IS NULL", cycleID).
@@ -66,7 +75,7 @@ func (r *DashboardRepository) getCascadeTree(ctx context.Context, cycleID uuid.U
 		return nil, err
 	}
 
-	// 2. All team objectives for cycle with team_name
+	// 2. Team objectives (with team name)
 	type teamObjRow struct {
 		models.Objective
 		TeamName string
@@ -89,73 +98,79 @@ func (r *DashboardRepository) getCascadeTree(ctx context.Context, cycleID uuid.U
 		teamObjIDs[i] = to.ID
 	}
 
-	// 3. Cascade links: team → company
+	// 3. Company KRs
+	var companyKRs []models.KeyResult
+	if len(companyObjIDs) > 0 {
+		r.db.WithContext(ctx).Where("objective_id IN ? AND deleted_at IS NULL", companyObjIDs).Find(&companyKRs)
+	}
+
+	// 4. Team KRs
+	var teamKRs []models.KeyResult
+	if len(teamObjIDs) > 0 {
+		r.db.WithContext(ctx).Where("objective_id IN ? AND deleted_at IS NULL", teamObjIDs).Find(&teamKRs)
+	}
+
+	// 5. Cascade links: team_objective_id → company_kr_id
 	var links []models.ObjectiveCascadeLink
 	if len(teamObjIDs) > 0 {
-		r.db.WithContext(ctx).Where("team_objective_id = ANY(?)", teamObjIDs).Find(&links)
+		r.db.WithContext(ctx).Where("team_objective_id IN ?", teamObjIDs).Find(&links)
 	}
 
-	// 4. All KRs for all objectives in cycle
-	allObjIDs := append(companyObjIDs, teamObjIDs...)
-	var krs []models.KeyResult
-	if len(allObjIDs) > 0 {
-		r.db.WithContext(ctx).Where("objective_id = ANY(?) AND deleted_at IS NULL", allObjIDs).Find(&krs)
+	// 6. Progress for all KRs (company + team)
+	allKRIDs := make([]uuid.UUID, 0, len(companyKRs)+len(teamKRs))
+	for _, kr := range companyKRs {
+		allKRIDs = append(allKRIDs, kr.ID)
 	}
-
-	// 5. Latest check-in progress for all KRs
-	krIDs := make([]uuid.UUID, len(krs))
-	for i, kr := range krs {
-		krIDs[i] = kr.ID
+	for _, kr := range teamKRs {
+		allKRIDs = append(allKRIDs, kr.ID)
 	}
 	progressByKR := make(map[uuid.UUID]float64)
-	if len(krIDs) > 0 {
+	if len(allKRIDs) > 0 {
 		type krProgress struct {
 			KrID            uuid.UUID `gorm:"column:kr_id"`
 			CurrentProgress float64   `gorm:"column:current_progress"`
 		}
-		var krProgRows []krProgress
+		var rows []krProgress
 		r.db.WithContext(ctx).Raw(`
 			SELECT kr.id AS kr_id,
 			       COALESCE((SELECT progress_after FROM checkins WHERE kr_id = kr.id ORDER BY created_at DESC LIMIT 1), 0) AS current_progress
 			FROM key_results kr
-			WHERE kr.id = ANY(?)
+			WHERE kr.id IN (?)
 			  AND kr.deleted_at IS NULL
-		`, krIDs).Scan(&krProgRows)
-		for _, row := range krProgRows {
+		`, allKRIDs).Scan(&rows)
+		for _, row := range rows {
 			progressByKR[row.KrID] = row.CurrentProgress
 		}
 	}
 
-	// --- Assemble in memory ---
+	// --- Assemble ---
 
-	// KRs by objective
-	krsByObj := make(map[uuid.UUID][]*CascadeTreeKR)
-	for i := range krs {
-		kr := &krs[i]
-		prog := progressByKR[kr.ID]
-		krsByObj[kr.ObjectiveID] = append(krsByObj[kr.ObjectiveID], &CascadeTreeKR{
+	// Team KRs by objective
+	teamKRsByObj := make(map[uuid.UUID][]*CascadeTreeKR)
+	for i := range teamKRs {
+		kr := &teamKRs[i]
+		teamKRsByObj[kr.ObjectiveID] = append(teamKRsByObj[kr.ObjectiveID], &CascadeTreeKR{
 			ID:              kr.ID,
 			Title:           kr.Title,
 			OwnerUsername:   kr.OwnerUsername,
-			CurrentProgress: prog,
+			CurrentProgress: progressByKR[kr.ID],
 		})
 	}
 
-	// Team objectives map
+	// Team objective nodes
 	teamObjMap := make(map[uuid.UUID]*CascadeTreeTeamObj)
 	for _, row := range teamObjRows {
-		krsForObj := krsByObj[row.ID]
-		if krsForObj == nil {
-			krsForObj = []*CascadeTreeKR{}
+		krs := teamKRsByObj[row.ID]
+		if krs == nil {
+			krs = []*CascadeTreeKR{}
 		}
-		// Team progress = avg of KR progress
-		var teamProgress float64
-		if len(krsForObj) > 0 {
+		var progress float64
+		if len(krs) > 0 {
 			sum := 0.0
-			for _, kr := range krsForObj {
+			for _, kr := range krs {
 				sum += kr.CurrentProgress
 			}
-			teamProgress = sum / float64(len(krsForObj))
+			progress = sum / float64(len(krs))
 		}
 		teamObjMap[row.ID] = &CascadeTreeTeamObj{
 			ID:            row.ID,
@@ -163,43 +178,62 @@ func (r *DashboardRepository) getCascadeTree(ctx context.Context, cycleID uuid.U
 			TeamID:        row.TeamID,
 			TeamName:      row.TeamName,
 			OwnerUsername: row.OwnerUsername,
-			Progress:      teamProgress,
-			Orphan:        true, // default; set to false when linked
-			KeyResults:    krsForObj,
+			Progress:      progress,
+			Orphan:        true, // set to false when a cascade link is found
+			KeyResults:    krs,
 		}
 	}
 
-	// Link team → company
-	teamObjsByCompany := make(map[uuid.UUID][]*CascadeTreeTeamObj)
+	// Company KR nodes; group team objectives by company_kr_id
+	companyKRMap := make(map[uuid.UUID]*CascadeTreeCompanyKR)
+	for i := range companyKRs {
+		kr := &companyKRs[i]
+		companyKRMap[kr.ID] = &CascadeTreeCompanyKR{
+			ID:             kr.ID,
+			Title:          kr.Title,
+			OwnerUsername:  kr.OwnerUsername,
+			Progress:       progressByKR[kr.ID],
+			TeamObjectives: []*CascadeTreeTeamObj{},
+		}
+	}
+
 	for _, link := range links {
-		if to, ok := teamObjMap[link.TeamObjectiveID]; ok {
-			to.Orphan = false
-			teamObjsByCompany[link.CompanyObjectiveID] = append(teamObjsByCompany[link.CompanyObjectiveID], to)
+		if compKR, ok := companyKRMap[link.CompanyKRID]; ok {
+			if teamObj, ok := teamObjMap[link.TeamObjectiveID]; ok {
+				teamObj.Orphan = false
+				compKR.TeamObjectives = append(compKR.TeamObjectives, teamObj)
+			}
 		}
 	}
 
-	// Build result
+	// Company KRs by objective
+	companyKRsByObj := make(map[uuid.UUID][]*CascadeTreeCompanyKR)
+	for i := range companyKRs {
+		kr := &companyKRs[i]
+		companyKRsByObj[kr.ObjectiveID] = append(companyKRsByObj[kr.ObjectiveID], companyKRMap[kr.ID])
+	}
+
+	// Build final result: company objective = avg of its own KRs
 	result := make([]*CascadeTreeCompanyObj, len(companyObjs))
 	for i, co := range companyObjs {
-		linkedTeamObjs := teamObjsByCompany[co.ID]
-		if linkedTeamObjs == nil {
-			linkedTeamObjs = []*CascadeTreeTeamObj{}
+		krs := companyKRsByObj[co.ID]
+		if krs == nil {
+			krs = []*CascadeTreeCompanyKR{}
 		}
-		// Company progress = avg of linked team objectives
-		var companyProgress float64
-		if len(linkedTeamObjs) > 0 {
+		var progress float64
+		if len(krs) > 0 {
 			sum := 0.0
-			for _, to := range linkedTeamObjs {
-				sum += to.Progress
+			for _, kr := range krs {
+				sum += kr.Progress
 			}
-			companyProgress = sum / float64(len(linkedTeamObjs))
+			progress = sum / float64(len(krs))
 		}
 		result[i] = &CascadeTreeCompanyObj{
-			ID:             co.ID,
-			Title:          co.Title,
-			OwnerUsername:  co.OwnerUsername,
-			Progress:       companyProgress,
-			TeamObjectives: linkedTeamObjs,
+			ID:            co.ID,
+			Title:         co.Title,
+			OwnerUsername: co.OwnerUsername,
+			Progress:      progress,
+			KeyResults:    krs,
 		}
 	}
 
@@ -241,7 +275,7 @@ func (r *DashboardRepository) GetCompanyDashboard(ctx context.Context, cycleID u
 	// Get KRs for all objectives
 	var krs []models.KeyResult
 	if len(objIDs) > 0 {
-		r.db.WithContext(ctx).Where("objective_id = ANY(?) AND deleted_at IS NULL", objIDs).Find(&krs)
+		r.db.WithContext(ctx).Where("objective_id IN ? AND deleted_at IS NULL", objIDs).Find(&krs)
 	}
 
 	// Latest progress per KR
@@ -261,7 +295,7 @@ func (r *DashboardRepository) GetCompanyDashboard(ctx context.Context, cycleID u
 			SELECT DISTINCT ON (kr_id) kr_id,
 			       progress_after AS progress
 			FROM checkins
-			WHERE kr_id = ANY(?)
+			WHERE kr_id IN ?
 			ORDER BY kr_id, created_at DESC
 		`, krIDs).Scan(&rows)
 		for _, row := range rows {
@@ -304,7 +338,7 @@ func (r *DashboardRepository) GetCompanyDashboard(ctx context.Context, cycleID u
 	var checkedInCount int64
 	if len(krIDs) > 0 {
 		r.db.WithContext(ctx).Model(&models.Checkin{}).
-			Where("kr_id = ANY(?) AND created_at >= ? AND created_at <= ?", krIDs, weekStart, weekEnd).
+			Where("kr_id IN ? AND created_at >= ? AND created_at <= ?", krIDs, weekStart, weekEnd).
 			Distinct("kr_id").
 			Count(&checkedInCount)
 	}
@@ -387,7 +421,7 @@ func (r *DashboardRepository) GetTeamDashboard(ctx context.Context, teamID, cycl
 	// KRs for these objectives
 	var krs []models.KeyResult
 	if len(objIDs) > 0 {
-		r.db.WithContext(ctx).Where("objective_id = ANY(?) AND deleted_at IS NULL", objIDs).Find(&krs)
+		r.db.WithContext(ctx).Where("objective_id IN ? AND deleted_at IS NULL", objIDs).Find(&krs)
 	}
 
 	krIDs := make([]uuid.UUID, len(krs))
@@ -406,7 +440,7 @@ func (r *DashboardRepository) GetTeamDashboard(ctx context.Context, teamID, cycl
 		r.db.WithContext(ctx).Raw(`
 			SELECT DISTINCT ON (kr_id) kr_id, progress_after AS progress
 			FROM checkins
-			WHERE kr_id = ANY(?)
+			WHERE kr_id IN (?)
 			ORDER BY kr_id, created_at DESC
 		`, krIDs).Scan(&rows)
 		for _, row := range rows {
@@ -446,7 +480,7 @@ func (r *DashboardRepository) GetTeamDashboard(ctx context.Context, teamID, cycl
 	var checkedInCount int64
 	if len(krIDs) > 0 {
 		r.db.WithContext(ctx).Model(&models.Checkin{}).
-			Where("kr_id = ANY(?) AND created_at >= ? AND created_at <= ?", krIDs, weekStart, weekEnd).
+			Where("kr_id IN ? AND created_at >= ? AND created_at <= ?", krIDs, weekStart, weekEnd).
 			Distinct("kr_id").
 			Count(&checkedInCount)
 	}
@@ -462,7 +496,7 @@ func (r *DashboardRepository) GetTeamDashboard(ctx context.Context, teamID, cycl
 			SELECT COUNT(DISTINCT kr.id)
 			FROM key_results kr
 			LEFT JOIN checkins c ON c.kr_id = kr.id AND c.created_at >= ? AND c.created_at <= ?
-			WHERE kr.id = ANY(?) AND c.id IS NULL AND kr.deleted_at IS NULL
+			WHERE kr.id IN (?) AND c.id IS NULL AND kr.deleted_at IS NULL
 		`, weekStart, weekEnd, krIDs).Scan(&krsWithoutCheckin)
 	}
 

@@ -28,6 +28,8 @@ func (r *CheckinRepository) Create(ctx context.Context, checkin *entities.Checki
 		WeekNumber:     int16(checkin.WeekNumber),
 		ProgressBefore: int16(checkin.ProgressBefore),
 		ProgressAfter:  int16(checkin.ProgressAfter),
+		ActualValue:    checkin.ActualValue,
+		ActualUnit:     checkin.ActualUnit,
 		Note:           checkin.Note,
 		CreatedBy:      checkin.CreatedBy,
 	}
@@ -78,7 +80,7 @@ func (r *CheckinRepository) GetLatestProgressBatch(ctx context.Context, krIDs []
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT DISTINCT ON (kr_id) kr_id, progress_after
 		FROM checkins
-		WHERE kr_id = ANY(?)
+		WHERE kr_id IN (?)
 		ORDER BY kr_id, created_at DESC
 	`, krIDs).Scan(&rows).Error
 	if err != nil {
@@ -137,7 +139,7 @@ func (r *CheckinRepository) GetLastCheckinAtBatch(ctx context.Context, krIDs []u
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT DISTINCT ON (kr_id) kr_id, created_at
 		FROM checkins
-		WHERE kr_id = ANY(?)
+		WHERE kr_id IN (?)
 		ORDER BY kr_id, created_at DESC
 	`, krIDs).Scan(&rows).Error
 	if err != nil {
@@ -151,6 +153,37 @@ func (r *CheckinRepository) GetLastCheckinAtBatch(ctx context.Context, krIDs []u
 	return result, nil
 }
 
+func (r *CheckinRepository) HasCheckedInThisWeekBatch(ctx context.Context, krIDs []uuid.UUID, cycleID uuid.UUID, weekNumber int) (map[uuid.UUID]bool, error) {
+	if len(krIDs) == 0 {
+		return map[uuid.UUID]bool{}, nil
+	}
+	var ids []uuid.UUID
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT kr_id FROM checkins
+		WHERE kr_id IN (?) AND cycle_id = ? AND week_number = ?
+	`, krIDs, cycleID, weekNumber).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[uuid.UUID]bool, len(krIDs))
+	for _, id := range ids {
+		result[id] = true
+	}
+	return result, nil
+}
+
+func (r *CheckinRepository) GetCheckedInKRIDsThisWeek(ctx context.Context, cycleID uuid.UUID, submitter string, weekNumber int) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT kr_id FROM checkins
+		WHERE cycle_id = ? AND submitter = ? AND week_number = ?
+	`, cycleID, submitter, weekNumber).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 func toCheckinEntity(m *models.Checkin) *entities.Checkin {
 	return &entities.Checkin{
 		ID:             m.ID,
@@ -160,6 +193,8 @@ func toCheckinEntity(m *models.Checkin) *entities.Checkin {
 		WeekNumber:     int(m.WeekNumber),
 		ProgressBefore: int(m.ProgressBefore),
 		ProgressAfter:  int(m.ProgressAfter),
+		ActualValue:    m.ActualValue,
+		ActualUnit:     m.ActualUnit,
 		Note:           m.Note,
 		CreatedAt:      m.CreatedAt,
 		CreatedBy:      m.CreatedBy,

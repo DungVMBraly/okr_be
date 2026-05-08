@@ -10,10 +10,15 @@ import (
 type CascadeController struct {
 	cascadeRepo   port.ICascadeRepository
 	objectiveRepo port.IObjectiveRepository
+	krRepo        port.IKeyResultRepository
 }
 
-func NewCascadeController(cascadeRepo port.ICascadeRepository, objectiveRepo port.IObjectiveRepository) *CascadeController {
-	return &CascadeController{cascadeRepo: cascadeRepo, objectiveRepo: objectiveRepo}
+func NewCascadeController(
+	cascadeRepo port.ICascadeRepository,
+	objectiveRepo port.IObjectiveRepository,
+	krRepo port.IKeyResultRepository,
+) *CascadeController {
+	return &CascadeController{cascadeRepo: cascadeRepo, objectiveRepo: objectiveRepo, krRepo: krRepo}
 }
 
 // Create POST /api/v1/objectives/:teamObjId/cascade-links
@@ -32,28 +37,34 @@ func (ctrl *CascadeController) Create(c *fiber.Ctx) error {
 	}
 
 	var req struct {
-		CompanyObjectiveID string `json:"company_objective_id"`
+		CompanyKRID string `json:"company_kr_id"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return Error(c, 400, "invalid request body")
 	}
-	companyObjID, err := uuid.Parse(req.CompanyObjectiveID)
+	companyKRID, err := uuid.Parse(req.CompanyKRID)
 	if err != nil {
-		return Error(c, 400, "invalid company_objective_id")
+		return Error(c, 400, "invalid company_kr_id")
 	}
 
-	companyObj, err := ctrl.objectiveRepo.FindByID(c.Context(), companyObjID)
+	// Validate KR exists and belongs to a company objective in the same cycle
+	kr, err := ctrl.krRepo.FindByID(c.Context(), companyKRID)
+	if err != nil {
+		return Error(c, 404, "company key result not found")
+	}
+
+	companyObj, err := ctrl.objectiveRepo.FindByID(c.Context(), kr.ObjectiveID)
 	if err != nil {
 		return Error(c, 404, "company objective not found")
 	}
 	if companyObj.ObjectiveType != "company" {
-		return Error(c, 400, "target objective is not a company objective")
+		return Error(c, 400, "key result does not belong to a company objective")
 	}
 	if companyObj.CycleID != teamObj.CycleID {
 		return Error(c, 400, "objectives must be in the same cycle")
 	}
 
-	exists, err := ctrl.cascadeRepo.ExistsByPair(c.Context(), teamObjID, companyObjID)
+	exists, err := ctrl.cascadeRepo.ExistsByPair(c.Context(), teamObjID, companyKRID)
 	if err != nil {
 		return Error(c, 500, err.Error())
 	}
@@ -65,9 +76,9 @@ func (ctrl *CascadeController) Create(c *fiber.Ctx) error {
 	createdBy, _ := claims["preferred_username"].(string)
 
 	link := &entities.CascadeLink{
-		TeamObjectiveID:    teamObjID,
-		CompanyObjectiveID: companyObjID,
-		CreatedBy:          createdBy,
+		TeamObjectiveID: teamObjID,
+		CompanyKRID:     companyKRID,
+		CreatedBy:       createdBy,
 	}
 	if err := ctrl.cascadeRepo.Create(c.Context(), link); err != nil {
 		return Error(c, 500, err.Error())
@@ -95,6 +106,19 @@ func (ctrl *CascadeController) List(c *fiber.Ctx) error {
 	return Success(c, links)
 }
 
+// GetCommittedObjectivesByKR GET /api/v1/key-results/:id/cascade-committed
+func (ctrl *CascadeController) GetCommittedObjectivesByKR(c *fiber.Ctx) error {
+	krID, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return Error(c, 400, "invalid key result id")
+	}
+	result, err := ctrl.cascadeRepo.FindCommittedObjectivesByKRID(c.Context(), krID)
+	if err != nil {
+		return Error(c, 500, err.Error())
+	}
+	return Success(c, result)
+}
+
 // Delete DELETE /api/v1/objectives/:teamObjId/cascade-links/:linkId
 func (ctrl *CascadeController) Delete(c *fiber.Ctx) error {
 	teamObjID, err := uuid.Parse(c.Params("teamObjId"))
@@ -112,7 +136,7 @@ func (ctrl *CascadeController) Delete(c *fiber.Ctx) error {
 		return Error(c, 500, err.Error())
 	}
 	if count <= 1 {
-		return Error(c, 409, "Team Objective must have at least one Company Objective link")
+		return Error(c, 409, "Team Objective must have at least one Company KR link")
 	}
 
 	if err := ctrl.cascadeRepo.Delete(c.Context(), linkID); err != nil {

@@ -19,7 +19,8 @@ type RegisterRoutesIn struct {
 	OKRCycleController     *controllers.OKRCycleController
 	ObjectiveController    *controllers.ObjectiveController
 	KeyResultController    *controllers.KeyResultController
-	KRAssigneeController   *controllers.KRAssigneeController
+	KRAssigneeController          *controllers.KRAssigneeController
+	ObjectiveAssigneeController   *controllers.ObjectiveAssigneeController
 	CascadeController      *controllers.CascadeController
 	DashboardController    *controllers.DashboardController
 	CheckinController      *controllers.CheckinController
@@ -47,6 +48,7 @@ func RegisterRoutes(p RegisterRoutesIn) {
 	// Profile / Me
 	protected.Get("/me", p.ProfileController.GetMe)
 	protected.Get("/me/key-results", p.ProfileController.GetMyKeyResults)
+	protected.Get("/me/checkins/this-week", p.ProfileController.GetMyCheckinsThisWeek)
 	protected.Get("/me/teams", p.ProfileController.GetMyTeams)
 
 	// OKR Cycles
@@ -68,6 +70,9 @@ func RegisterRoutes(p RegisterRoutesIn) {
 	objectives.Post("/:id/cancel", middlewares.RequireSystemRole("admin", "leadership"), p.ObjectiveController.CancelObjective)
 	objectives.Post("/:id/key-results", p.KeyResultController.Create)
 	objectives.Get("/:id/key-results", p.KeyResultController.List)
+	objectives.Post("/:id/assignees", p.ObjectiveAssigneeController.Add)
+	objectives.Get("/:id/assignees", p.ObjectiveAssigneeController.List)
+	objectives.Delete("/:id/assignees/:assigneeId", p.ObjectiveAssigneeController.Remove)
 	objectives.Post("/:id/final-notes", middlewares.RequireSystemRole("admin", "leadership"), p.FinalNoteController.CreateObjectiveNote)
 	objectives.Get("/:id/final-notes", p.FinalNoteController.ListObjectiveNotes)
 	objectives.Get("/:id/trend", p.DashboardController.GetTrend)
@@ -88,6 +93,7 @@ func RegisterRoutes(p RegisterRoutesIn) {
 	keyResults.Get("/:id/checkins", p.CheckinController.ListCheckins)
 	keyResults.Post("/:id/final-notes", p.FinalNoteController.CreateKRNote)
 	keyResults.Get("/:id/final-notes", p.FinalNoteController.ListKRNotes)
+	keyResults.Get("/:id/cascade-committed", p.CascadeController.GetCommittedObjectivesByKR)
 
 	// Final Note replies
 	protected.Post("/final-notes/:id/replies", p.FinalNoteController.CreateReply)

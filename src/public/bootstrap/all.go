@@ -122,6 +122,12 @@ func All() fx.Option {
 		}),
 		fx.Provide(controllers.NewKRAssigneeController),
 
+		// --- Objective Assignee feature ---
+		fx.Provide(func(db *gorm.DB) port.IObjectiveAssigneeRepository {
+			return adapter.NewObjectiveAssigneeRepository(db)
+		}),
+		fx.Provide(controllers.NewObjectiveAssigneeController),
+
 		// --- Cascade Link feature ---
 		fx.Provide(func(db *gorm.DB, objRepo port.IObjectiveRepository) port.ICascadeRepository {
 			return adapter.NewCascadeRepository(db, objRepo)

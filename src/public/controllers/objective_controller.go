@@ -15,17 +15,20 @@ type ObjectiveController struct {
 	objectiveRepo port.IObjectiveRepository
 	cycleRepo     port.IOKRCycleRepository
 	teamRepo      port.ITeamRepository
+	auditRepo     port.IAuditLogRepository
 }
 
 func NewObjectiveController(
 	objectiveRepo port.IObjectiveRepository,
 	cycleRepo port.IOKRCycleRepository,
 	teamRepo port.ITeamRepository,
+	auditRepo port.IAuditLogRepository,
 ) *ObjectiveController {
 	return &ObjectiveController{
 		objectiveRepo: objectiveRepo,
 		cycleRepo:     cycleRepo,
 		teamRepo:      teamRepo,
+		auditRepo:     auditRepo,
 	}
 }
 
@@ -66,9 +69,6 @@ func (ctrl *ObjectiveController) Create(c *fiber.Ctx) error {
 	if req.Title == "" {
 		return Error(c, 400, "title is required")
 	}
-	if req.OwnerUsername == "" {
-		return Error(c, 400, "owner_username is required")
-	}
 	if req.ObjectiveType != entities.ObjectiveTypeCompany && req.ObjectiveType != entities.ObjectiveTypeTeam {
 		return Error(c, 400, "objective_type must be 'company' or 'team'")
 	}
@@ -81,8 +81,8 @@ func (ctrl *ObjectiveController) Create(c *fiber.Ctx) error {
 		return Error(c, 400, "invalid cycle_id")
 	}
 
-	// Team-scoped check: leadership users creating a team objective must be team_lead.
-	if req.ObjectiveType == entities.ObjectiveTypeTeam && !share.IsAdmin(claims) {
+	// Team-scoped check: only non-admin, non-leadership users must be team_lead of that team.
+	if req.ObjectiveType == entities.ObjectiveTypeTeam && !share.IsAdmin(claims) && !share.IsLeadership(claims) {
 		teamID, parseErr := uuid.Parse(*req.TeamID)
 		if parseErr != nil {
 			return Error(c, 400, "invalid team_id")
@@ -126,6 +126,14 @@ func (ctrl *ObjectiveController) Create(c *fiber.Ctx) error {
 	if err := ctrl.objectiveRepo.Create(c.Context(), obj); err != nil {
 		return Error(c, 500, "failed to create objective")
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "objective",
+		EntityID:   obj.ID,
+		Actor:      username,
+		Action:     "create",
+		NewValue:   obj.Title,
+		CreatedBy:  username,
+	})
 	return Success201(c, obj)
 }
 
@@ -292,6 +300,14 @@ func (ctrl *ObjectiveController) Update(c *fiber.Ctx) error {
 	if err := ctrl.objectiveRepo.Update(c.Context(), obj); err != nil {
 		return Error(c, 500, "failed to update objective")
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "objective",
+		EntityID:   id,
+		Actor:      username,
+		Action:     "update",
+		NewValue:   obj.Title,
+		CreatedBy:  username,
+	})
 	return Success(c, obj)
 }
 
@@ -347,6 +363,15 @@ func (ctrl *ObjectiveController) CancelObjective(c *fiber.Ctx) error {
 	if err := ctrl.objectiveRepo.CancelObjective(c.Context(), id, username, req.Reason); err != nil {
 		return Error(c, 500, "failed to cancel objective")
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "objective",
+		EntityID:   id,
+		Actor:      username,
+		Action:     "cancelled",
+		Reason:     req.Reason,
+		OldValue:   obj.Title,
+		CreatedBy:  username,
+	})
 
 	updated, err := ctrl.objectiveRepo.FindByID(c.Context(), id)
 	if err != nil {
@@ -396,5 +421,13 @@ func (ctrl *ObjectiveController) Delete(c *fiber.Ctx) error {
 		}
 		return Error(c, 500, "failed to delete objective")
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "objective",
+		EntityID:   id,
+		Actor:      username,
+		Action:     "delete",
+		OldValue:   obj.Title,
+		CreatedBy:  username,
+	})
 	return Success(c, fiber.Map{"deleted": true})
 }

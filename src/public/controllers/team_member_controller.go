@@ -110,14 +110,6 @@ func (tc *TeamMemberController) Add(c *fiber.Ctx) error {
 		return Error(c, 500, "failed to find team")
 	}
 
-	exists, err := tc.memberRepo.ExistsByTeamAndUsername(c.Context(), teamID, req.Username)
-	if err != nil {
-		return Error(c, 500, "failed to check membership")
-	}
-	if exists {
-		return Error(c, 409, "user is already a member of this team")
-	}
-
 	member := &entities.TeamMember{
 		ID:          uuid.New(),
 		TeamID:      teamID,

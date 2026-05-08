@@ -5,6 +5,7 @@ import (
 
 	"github.com/BralyVN/optima-enduser-backend-adapter/models"
 	"github.com/BralyVN/optima-enduser-backend-core/entities"
+	"github.com/BralyVN/optima-enduser-backend-core/port"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -23,6 +24,8 @@ func (r *KeyResultRepository) Create(ctx context.Context, kr *entities.KeyResult
 		Title:         kr.Title,
 		Description:   kr.Description,
 		OwnerUsername: kr.OwnerUsername,
+		TargetValue:   kr.TargetValue,
+		Unit:          kr.Unit,
 		Status:        entities.KeyResultStatusActive,
 	}
 	m.CreatedBy = kr.CreatedBy
@@ -62,6 +65,8 @@ func (r *KeyResultRepository) Update(ctx context.Context, kr *entities.KeyResult
 			"title":          kr.Title,
 			"description":    kr.Description,
 			"owner_username": kr.OwnerUsername,
+			"target_value":   kr.TargetValue,
+			"unit":           kr.Unit,
 			"updated_by":     kr.UpdatedBy,
 		}).Error
 }
@@ -122,7 +127,7 @@ func (r *KeyResultRepository) GetLatestProgressBatch(ctx context.Context, krIDs 
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT DISTINCT ON (kr_id) kr_id, progress_after AS progress
 		FROM checkins
-		WHERE kr_id = ANY(?)
+		WHERE kr_id IN (?)
 		ORDER BY kr_id, created_at DESC
 	`, krIDs).Scan(&rows).Error
 	if err != nil {
@@ -131,6 +136,35 @@ func (r *KeyResultRepository) GetLatestProgressBatch(ctx context.Context, krIDs 
 	result := make(map[uuid.UUID]int, len(rows))
 	for _, row := range rows {
 		result[row.KrID] = row.Progress
+	}
+	return result, nil
+}
+
+func (r *KeyResultRepository) GetLatestCheckinBatch(ctx context.Context, krIDs []uuid.UUID) (map[uuid.UUID]port.LatestKRCheckin, error) {
+	if len(krIDs) == 0 {
+		return map[uuid.UUID]port.LatestKRCheckin{}, nil
+	}
+	type row struct {
+		KrID        uuid.UUID
+		Progress    int
+		ActualValue *float64
+	}
+	var rows []row
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT ON (kr_id) kr_id, progress_after AS progress, actual_value
+		FROM checkins
+		WHERE kr_id IN (?)
+		ORDER BY kr_id, created_at DESC
+	`, krIDs).Scan(&rows).Error
+	if err != nil {
+		return map[uuid.UUID]port.LatestKRCheckin{}, nil
+	}
+	result := make(map[uuid.UUID]port.LatestKRCheckin, len(rows))
+	for _, row := range rows {
+		result[row.KrID] = port.LatestKRCheckin{
+			Progress:    row.Progress,
+			ActualValue: row.ActualValue,
+		}
 	}
 	return result, nil
 }
@@ -144,7 +178,7 @@ func (r *KeyResultRepository) HasAnyCheckinBatch(ctx context.Context, krIDs []uu
 	}
 	var rows []row
 	err := r.db.WithContext(ctx).Raw(`
-		SELECT DISTINCT kr_id FROM checkins WHERE kr_id = ANY(?)
+		SELECT DISTINCT kr_id FROM checkins WHERE kr_id IN (?)
 	`, krIDs).Scan(&rows).Error
 	if err != nil {
 		return map[uuid.UUID]bool{}, nil
@@ -184,6 +218,8 @@ func toKeyResultEntity(m *models.KeyResult) *entities.KeyResult {
 		Title:         m.Title,
 		Description:   m.Description,
 		OwnerUsername: m.OwnerUsername,
+		TargetValue:   m.TargetValue,
+		Unit:          m.Unit,
 		Status:        m.Status,
 		CreatedAt:     m.CreatedAt,
 		CreatedBy:     m.CreatedBy,

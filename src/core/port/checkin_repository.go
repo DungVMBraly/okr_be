@@ -21,4 +21,6 @@ type ICheckinRepository interface {
 	GetLastCheckinAtBatch(ctx context.Context, krIDs []uuid.UUID) (map[uuid.UUID]*time.Time, error)
 	GetWeeklyProgressByObjective(ctx context.Context, objectiveID, cycleID uuid.UUID) ([]WeeklyProgress, error)
 	CountByCycleAndKR(ctx context.Context, cycleID, krID uuid.UUID) (int64, error)
+	HasCheckedInThisWeekBatch(ctx context.Context, krIDs []uuid.UUID, cycleID uuid.UUID, weekNumber int) (map[uuid.UUID]bool, error)
+	GetCheckedInKRIDsThisWeek(ctx context.Context, cycleID uuid.UUID, submitter string, weekNumber int) ([]uuid.UUID, error)
 }

@@ -9,6 +9,8 @@ type KeyResult struct {
 	Title         string    `gorm:"type:varchar(500);not null"`
 	Description   string    `gorm:"type:text"`
 	OwnerUsername string    `gorm:"type:varchar(255);not null"`
+	TargetValue   *float64  `gorm:"type:numeric(20,4)"`
+	Unit          string    `gorm:"type:varchar(50)"`
 	Status        string    `gorm:"type:varchar(20);not null;default:active"`
 }
 

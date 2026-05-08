@@ -15,14 +15,16 @@ type KeyResultController struct {
 	krRepo        port.IKeyResultRepository
 	objectiveRepo port.IObjectiveRepository
 	cycleRepo     port.IOKRCycleRepository
+	auditRepo     port.IAuditLogRepository
 }
 
 func NewKeyResultController(
 	krRepo port.IKeyResultRepository,
 	objectiveRepo port.IObjectiveRepository,
 	cycleRepo port.IOKRCycleRepository,
+	auditRepo port.IAuditLogRepository,
 ) *KeyResultController {
-	return &KeyResultController{krRepo: krRepo, objectiveRepo: objectiveRepo, cycleRepo: cycleRepo}
+	return &KeyResultController{krRepo: krRepo, objectiveRepo: objectiveRepo, cycleRepo: cycleRepo, auditRepo: auditRepo}
 }
 
 // Create POST /api/v1/objectives/:id/key-results
@@ -46,18 +48,17 @@ func (ctrl *KeyResultController) Create(c *fiber.Ctx) error {
 	}
 
 	var req struct {
-		Title         string `json:"title"`
-		Description   string `json:"description"`
-		OwnerUsername string `json:"owner_username"`
+		Title         string   `json:"title"`
+		Description   string   `json:"description"`
+		OwnerUsername string   `json:"owner_username"`
+		TargetValue   *float64 `json:"target_value"`
+		Unit          string   `json:"unit"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return Error(c, 400, "invalid request body")
 	}
 	if strings.TrimSpace(req.Title) == "" {
 		return Error(c, 400, "title is required")
-	}
-	if strings.TrimSpace(req.OwnerUsername) == "" {
-		return Error(c, 400, "owner_username is required")
 	}
 
 	claims, _ := c.Locals("claims").(map[string]interface{})
@@ -68,11 +69,21 @@ func (ctrl *KeyResultController) Create(c *fiber.Ctx) error {
 		Title:         strings.TrimSpace(req.Title),
 		Description:   strings.TrimSpace(req.Description),
 		OwnerUsername: strings.TrimSpace(req.OwnerUsername),
+		TargetValue:   req.TargetValue,
+		Unit:          strings.TrimSpace(req.Unit),
 		CreatedBy:     username,
 	}
 	if err := ctrl.krRepo.Create(c.Context(), kr); err != nil {
 		return Error(c, 500, err.Error())
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   kr.ID,
+		Actor:      username,
+		Action:     "create",
+		NewValue:   kr.Title,
+		CreatedBy:  username,
+	})
 	return Success201(c, kr)
 }
 
@@ -93,12 +104,15 @@ func (ctrl *KeyResultController) List(c *fiber.Ctx) error {
 		for i, kr := range krs {
 			ids[i] = kr.ID
 		}
-		progressMap, _ := ctrl.krRepo.GetLatestProgressBatch(c.Context(), ids)
-		checkinMap, _ := ctrl.krRepo.HasAnyCheckinBatch(c.Context(), ids)
+		latestMap, _ := ctrl.krRepo.GetLatestCheckinBatch(c.Context(), ids)
+		hasCheckinMap, _ := ctrl.krRepo.HasAnyCheckinBatch(c.Context(), ids)
 		for _, kr := range krs {
-			kr.CurrentProgress = progressMap[kr.ID]
+			if ci, ok := latestMap[kr.ID]; ok {
+				kr.CurrentProgress = ci.Progress
+				kr.LatestActualValue = ci.ActualValue
+			}
 			kr.NoProgress = kr.CurrentProgress == 0
-			kr.NoCheckin = !checkinMap[kr.ID]
+			kr.NoCheckin = !hasCheckinMap[kr.ID]
 		}
 	}
 
@@ -116,11 +130,14 @@ func (ctrl *KeyResultController) GetByID(c *fiber.Ctx) error {
 		return Error(c, 404, "key result not found")
 	}
 
-	progress, _ := ctrl.krRepo.GetLatestProgress(c.Context(), id)
-	hasCheckin, _ := ctrl.krRepo.HasAnyCheckinBatch(c.Context(), []uuid.UUID{id})
-	kr.CurrentProgress = progress
-	kr.NoProgress = progress == 0
-	kr.NoCheckin = !hasCheckin[id]
+	latestMap, _ := ctrl.krRepo.GetLatestCheckinBatch(c.Context(), []uuid.UUID{id})
+	hasCheckinMap, _ := ctrl.krRepo.HasAnyCheckinBatch(c.Context(), []uuid.UUID{id})
+	if ci, ok := latestMap[id]; ok {
+		kr.CurrentProgress = ci.Progress
+		kr.LatestActualValue = ci.ActualValue
+	}
+	kr.NoProgress = kr.CurrentProgress == 0
+	kr.NoCheckin = !hasCheckinMap[id]
 
 	return Success(c, kr)
 }
@@ -151,18 +168,17 @@ func (ctrl *KeyResultController) Update(c *fiber.Ctx) error {
 	}
 
 	var req struct {
-		Title         string `json:"title"`
-		Description   string `json:"description"`
-		OwnerUsername string `json:"owner_username"`
+		Title         string   `json:"title"`
+		Description   string   `json:"description"`
+		OwnerUsername string   `json:"owner_username"`
+		TargetValue   *float64 `json:"target_value"`
+		Unit          string   `json:"unit"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return Error(c, 400, "invalid request body")
 	}
 	if strings.TrimSpace(req.Title) == "" {
 		return Error(c, 400, "title is required")
-	}
-	if strings.TrimSpace(req.OwnerUsername) == "" {
-		return Error(c, 400, "owner_username is required")
 	}
 
 	claims, _ := c.Locals("claims").(map[string]interface{})
@@ -171,11 +187,21 @@ func (ctrl *KeyResultController) Update(c *fiber.Ctx) error {
 	kr.Title = strings.TrimSpace(req.Title)
 	kr.Description = strings.TrimSpace(req.Description)
 	kr.OwnerUsername = strings.TrimSpace(req.OwnerUsername)
+	kr.TargetValue = req.TargetValue
+	kr.Unit = strings.TrimSpace(req.Unit)
 	kr.UpdatedBy = username
 
 	if err := ctrl.krRepo.Update(c.Context(), kr); err != nil {
 		return Error(c, 500, err.Error())
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   id,
+		Actor:      username,
+		Action:     "update",
+		NewValue:   kr.Title,
+		CreatedBy:  username,
+	})
 	return Success(c, kr)
 }
 
@@ -225,6 +251,15 @@ func (ctrl *KeyResultController) CancelKR(c *fiber.Ctx) error {
 	if err := ctrl.krRepo.CancelKeyResult(c.Context(), id, username, req.Reason); err != nil {
 		return Error(c, 500, "failed to cancel key result")
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   id,
+		Actor:      username,
+		Action:     "cancelled",
+		Reason:     req.Reason,
+		OldValue:   kr.Title,
+		CreatedBy:  username,
+	})
 
 	updated, err := ctrl.krRepo.FindByID(c.Context(), id)
 	if err != nil {
@@ -235,6 +270,9 @@ func (ctrl *KeyResultController) CancelKR(c *fiber.Ctx) error {
 
 // Delete DELETE /api/v1/key-results/:id
 func (ctrl *KeyResultController) Delete(c *fiber.Ctx) error {
+	claims, _ := c.Locals("claims").(map[string]interface{})
+	username, _ := claims["preferred_username"].(string)
+
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return Error(c, 400, "invalid id")
@@ -261,5 +299,13 @@ func (ctrl *KeyResultController) Delete(c *fiber.Ctx) error {
 	if err := ctrl.krRepo.Delete(c.Context(), id); err != nil {
 		return Error(c, 500, err.Error())
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   id,
+		Actor:      username,
+		Action:     "delete",
+		OldValue:   kr.Title,
+		CreatedBy:  username,
+	})
 	return Success(c, fiber.Map{"deleted": true})
 }
