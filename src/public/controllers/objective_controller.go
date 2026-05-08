@@ -66,9 +66,6 @@ func (ctrl *ObjectiveController) Create(c *fiber.Ctx) error {
 	if req.Title == "" {
 		return Error(c, 400, "title is required")
 	}
-	if req.OwnerUsername == "" {
-		return Error(c, 400, "owner_username is required")
-	}
 	if req.ObjectiveType != entities.ObjectiveTypeCompany && req.ObjectiveType != entities.ObjectiveTypeTeam {
 		return Error(c, 400, "objective_type must be 'company' or 'team'")
 	}

@@ -58,9 +58,6 @@ func (ctrl *KeyResultController) Create(c *fiber.Ctx) error {
 	if strings.TrimSpace(req.Title) == "" {
 		return Error(c, 400, "title is required")
 	}
-	if strings.TrimSpace(req.OwnerUsername) == "" {
-		return Error(c, 400, "owner_username is required")
-	}
 
 	claims, _ := c.Locals("claims").(map[string]interface{})
 	username, _ := claims["preferred_username"].(string)
@@ -172,9 +169,6 @@ func (ctrl *KeyResultController) Update(c *fiber.Ctx) error {
 	}
 	if strings.TrimSpace(req.Title) == "" {
 		return Error(c, 400, "title is required")
-	}
-	if strings.TrimSpace(req.OwnerUsername) == "" {
-		return Error(c, 400, "owner_username is required")
 	}
 
 	claims, _ := c.Locals("claims").(map[string]interface{})
