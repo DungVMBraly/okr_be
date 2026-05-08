@@ -153,6 +153,37 @@ func (r *CheckinRepository) GetLastCheckinAtBatch(ctx context.Context, krIDs []u
 	return result, nil
 }
 
+func (r *CheckinRepository) HasCheckedInThisWeekBatch(ctx context.Context, krIDs []uuid.UUID, cycleID uuid.UUID, weekNumber int) (map[uuid.UUID]bool, error) {
+	if len(krIDs) == 0 {
+		return map[uuid.UUID]bool{}, nil
+	}
+	var ids []uuid.UUID
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT kr_id FROM checkins
+		WHERE kr_id IN (?) AND cycle_id = ? AND week_number = ?
+	`, krIDs, cycleID, weekNumber).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[uuid.UUID]bool, len(krIDs))
+	for _, id := range ids {
+		result[id] = true
+	}
+	return result, nil
+}
+
+func (r *CheckinRepository) GetCheckedInKRIDsThisWeek(ctx context.Context, cycleID uuid.UUID, submitter string, weekNumber int) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT kr_id FROM checkins
+		WHERE cycle_id = ? AND submitter = ? AND week_number = ?
+	`, cycleID, submitter, weekNumber).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 func toCheckinEntity(m *models.Checkin) *entities.Checkin {
 	return &entities.Checkin{
 		ID:             m.ID,

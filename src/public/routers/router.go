@@ -48,6 +48,7 @@ func RegisterRoutes(p RegisterRoutesIn) {
 	// Profile / Me
 	protected.Get("/me", p.ProfileController.GetMe)
 	protected.Get("/me/key-results", p.ProfileController.GetMyKeyResults)
+	protected.Get("/me/checkins/this-week", p.ProfileController.GetMyCheckinsThisWeek)
 	protected.Get("/me/teams", p.ProfileController.GetMyTeams)
 
 	// OKR Cycles

@@ -199,12 +199,12 @@ func (r *CascadeRepository) FindCommittedObjectivesByKRID(ctx context.Context, c
 	}
 	var objRows []objRow
 	err := r.db.WithContext(ctx).Raw(`
-		SELECT o.id, o.title, o.team_id, t.name AS team_name, o.owner_username
+		SELECT o.id, o.title, o.team_id, COALESCE(t.name, '') AS team_name, o.owner_username
 		FROM objective_cascade_links cl
 		JOIN objectives o ON o.id = cl.team_objective_id AND o.deleted_at IS NULL
-		JOIN teams t ON t.id = o.team_id AND t.deleted_at IS NULL
+		LEFT JOIN teams t ON t.id = o.team_id
 		WHERE cl.company_kr_id = ?
-		ORDER BY t.name, o.title
+		ORDER BY team_name, o.title
 	`, companyKRID).Scan(&objRows).Error
 	if err != nil {
 		return nil, err

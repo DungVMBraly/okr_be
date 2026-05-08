@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"time"
 
@@ -18,6 +19,7 @@ type CheckinController struct {
 	krRepo        port.IKeyResultRepository
 	objectiveRepo port.IObjectiveRepository
 	cycleRepo     port.IOKRCycleRepository
+	auditRepo     port.IAuditLogRepository
 }
 
 func NewCheckinController(
@@ -25,12 +27,14 @@ func NewCheckinController(
 	krRepo port.IKeyResultRepository,
 	objectiveRepo port.IObjectiveRepository,
 	cycleRepo port.IOKRCycleRepository,
+	auditRepo port.IAuditLogRepository,
 ) *CheckinController {
 	return &CheckinController{
 		checkinRepo:   checkinRepo,
 		krRepo:        krRepo,
 		objectiveRepo: objectiveRepo,
 		cycleRepo:     cycleRepo,
+		auditRepo:     auditRepo,
 	}
 }
 
@@ -130,6 +134,14 @@ func (ctrl *CheckinController) SubmitCheckin(c *fiber.Ctx) error {
 	if err := ctrl.checkinRepo.Create(c.Context(), checkin); err != nil {
 		return Error(c, 500, "failed to create checkin")
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   krID,
+		Actor:      username,
+		Action:     "checkin",
+		NewValue:   fmt.Sprintf(`{"progress_before":%d,"progress_after":%d}`, progressBefore, progressAfter),
+		CreatedBy:  username,
+	})
 	return Success201(c, checkin)
 }
 
