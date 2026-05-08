@@ -15,14 +15,16 @@ type KeyResultController struct {
 	krRepo        port.IKeyResultRepository
 	objectiveRepo port.IObjectiveRepository
 	cycleRepo     port.IOKRCycleRepository
+	auditRepo     port.IAuditLogRepository
 }
 
 func NewKeyResultController(
 	krRepo port.IKeyResultRepository,
 	objectiveRepo port.IObjectiveRepository,
 	cycleRepo port.IOKRCycleRepository,
+	auditRepo port.IAuditLogRepository,
 ) *KeyResultController {
-	return &KeyResultController{krRepo: krRepo, objectiveRepo: objectiveRepo, cycleRepo: cycleRepo}
+	return &KeyResultController{krRepo: krRepo, objectiveRepo: objectiveRepo, cycleRepo: cycleRepo, auditRepo: auditRepo}
 }
 
 // Create POST /api/v1/objectives/:id/key-results
@@ -74,6 +76,14 @@ func (ctrl *KeyResultController) Create(c *fiber.Ctx) error {
 	if err := ctrl.krRepo.Create(c.Context(), kr); err != nil {
 		return Error(c, 500, err.Error())
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   kr.ID,
+		Actor:      username,
+		Action:     "create",
+		NewValue:   kr.Title,
+		CreatedBy:  username,
+	})
 	return Success201(c, kr)
 }
 
@@ -184,6 +194,14 @@ func (ctrl *KeyResultController) Update(c *fiber.Ctx) error {
 	if err := ctrl.krRepo.Update(c.Context(), kr); err != nil {
 		return Error(c, 500, err.Error())
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   id,
+		Actor:      username,
+		Action:     "update",
+		NewValue:   kr.Title,
+		CreatedBy:  username,
+	})
 	return Success(c, kr)
 }
 
@@ -233,6 +251,15 @@ func (ctrl *KeyResultController) CancelKR(c *fiber.Ctx) error {
 	if err := ctrl.krRepo.CancelKeyResult(c.Context(), id, username, req.Reason); err != nil {
 		return Error(c, 500, "failed to cancel key result")
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   id,
+		Actor:      username,
+		Action:     "cancelled",
+		Reason:     req.Reason,
+		OldValue:   kr.Title,
+		CreatedBy:  username,
+	})
 
 	updated, err := ctrl.krRepo.FindByID(c.Context(), id)
 	if err != nil {
@@ -243,6 +270,9 @@ func (ctrl *KeyResultController) CancelKR(c *fiber.Ctx) error {
 
 // Delete DELETE /api/v1/key-results/:id
 func (ctrl *KeyResultController) Delete(c *fiber.Ctx) error {
+	claims, _ := c.Locals("claims").(map[string]interface{})
+	username, _ := claims["preferred_username"].(string)
+
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return Error(c, 400, "invalid id")
@@ -269,5 +299,13 @@ func (ctrl *KeyResultController) Delete(c *fiber.Ctx) error {
 	if err := ctrl.krRepo.Delete(c.Context(), id); err != nil {
 		return Error(c, 500, err.Error())
 	}
+	_ = ctrl.auditRepo.Create(c.Context(), &entities.AuditLog{
+		EntityType: "key_result",
+		EntityID:   id,
+		Actor:      username,
+		Action:     "delete",
+		OldValue:   kr.Title,
+		CreatedBy:  username,
+	})
 	return Success(c, fiber.Map{"deleted": true})
 }

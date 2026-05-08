@@ -51,7 +51,15 @@ func (r *AuditLogRepository) FindByEntity(ctx context.Context, entityType string
 func (r *AuditLogRepository) FindByCycleID(ctx context.Context, cycleID uuid.UUID) ([]*entities.AuditLog, error) {
 	var ms []models.AuditLog
 	err := r.db.WithContext(ctx).
-		Where("(entity_type = 'okr_cycle' AND entity_id = ?) OR entity_id IN (SELECT id FROM objectives WHERE cycle_id = ?)", cycleID, cycleID).
+		Where(`
+			(entity_type = 'okr_cycle' AND entity_id = ?)
+			OR entity_id IN (SELECT id FROM objectives WHERE cycle_id = ?)
+			OR entity_id IN (
+				SELECT id FROM key_results
+				WHERE objective_id IN (SELECT id FROM objectives WHERE cycle_id = ?)
+				AND deleted_at IS NULL
+			)
+		`, cycleID, cycleID, cycleID).
 		Order("created_at DESC").
 		Find(&ms).Error
 	if err != nil {
