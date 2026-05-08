@@ -92,6 +92,7 @@ func RegisterRoutes(p RegisterRoutesIn) {
 	keyResults.Get("/:id/checkins", p.CheckinController.ListCheckins)
 	keyResults.Post("/:id/final-notes", p.FinalNoteController.CreateKRNote)
 	keyResults.Get("/:id/final-notes", p.FinalNoteController.ListKRNotes)
+	keyResults.Get("/:id/cascade-committed", p.CascadeController.GetCommittedObjectivesByKR)
 
 	// Final Note replies
 	protected.Post("/final-notes/:id/replies", p.FinalNoteController.CreateReply)

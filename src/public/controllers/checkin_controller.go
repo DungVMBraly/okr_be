@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"errors"
+	"math"
 	"time"
 
 	"github.com/BralyVN/optima-enduser-backend-core/entities"
@@ -65,9 +66,6 @@ func (ctrl *CheckinController) SubmitCheckin(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil {
 		return Error(c, 400, "invalid request body")
 	}
-	if req.Progress < 0 || req.Progress > 100 {
-		return Error(c, 400, "progress must be between 0 and 100")
-	}
 
 	kr, err := ctrl.krRepo.FindByID(c.Context(), krID)
 	if err != nil {
@@ -75,6 +73,19 @@ func (ctrl *CheckinController) SubmitCheckin(c *fiber.Ctx) error {
 			return Error(c, 404, "key result not found")
 		}
 		return Error(c, 500, "failed to load key result")
+	}
+
+	progressAfter := req.Progress
+	if req.ActualValue != nil && kr.TargetValue != nil && *kr.TargetValue > 0 {
+		calculated := int(math.Round(*req.ActualValue / *kr.TargetValue * 100))
+		if calculated > 100 {
+			calculated = 100
+		} else if calculated < 0 {
+			calculated = 0
+		}
+		progressAfter = calculated
+	} else if req.Progress < 0 || req.Progress > 100 {
+		return Error(c, 400, "progress must be between 0 and 100")
 	}
 
 	obj, err := ctrl.objectiveRepo.FindByID(c.Context(), kr.ObjectiveID)
@@ -110,7 +121,7 @@ func (ctrl *CheckinController) SubmitCheckin(c *fiber.Ctx) error {
 		Submitter:      username,
 		WeekNumber:     weekNumber,
 		ProgressBefore: progressBefore,
-		ProgressAfter:  req.Progress,
+		ProgressAfter:  progressAfter,
 		ActualValue:    req.ActualValue,
 		ActualUnit:     req.ActualUnit,
 		Note:           req.Note,

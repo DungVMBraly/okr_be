@@ -97,12 +97,15 @@ func (ctrl *KeyResultController) List(c *fiber.Ctx) error {
 		for i, kr := range krs {
 			ids[i] = kr.ID
 		}
-		progressMap, _ := ctrl.krRepo.GetLatestProgressBatch(c.Context(), ids)
-		checkinMap, _ := ctrl.krRepo.HasAnyCheckinBatch(c.Context(), ids)
+		latestMap, _ := ctrl.krRepo.GetLatestCheckinBatch(c.Context(), ids)
+		hasCheckinMap, _ := ctrl.krRepo.HasAnyCheckinBatch(c.Context(), ids)
 		for _, kr := range krs {
-			kr.CurrentProgress = progressMap[kr.ID]
+			if ci, ok := latestMap[kr.ID]; ok {
+				kr.CurrentProgress = ci.Progress
+				kr.LatestActualValue = ci.ActualValue
+			}
 			kr.NoProgress = kr.CurrentProgress == 0
-			kr.NoCheckin = !checkinMap[kr.ID]
+			kr.NoCheckin = !hasCheckinMap[kr.ID]
 		}
 	}
 
@@ -120,11 +123,14 @@ func (ctrl *KeyResultController) GetByID(c *fiber.Ctx) error {
 		return Error(c, 404, "key result not found")
 	}
 
-	progress, _ := ctrl.krRepo.GetLatestProgress(c.Context(), id)
-	hasCheckin, _ := ctrl.krRepo.HasAnyCheckinBatch(c.Context(), []uuid.UUID{id})
-	kr.CurrentProgress = progress
-	kr.NoProgress = progress == 0
-	kr.NoCheckin = !hasCheckin[id]
+	latestMap, _ := ctrl.krRepo.GetLatestCheckinBatch(c.Context(), []uuid.UUID{id})
+	hasCheckinMap, _ := ctrl.krRepo.HasAnyCheckinBatch(c.Context(), []uuid.UUID{id})
+	if ci, ok := latestMap[id]; ok {
+		kr.CurrentProgress = ci.Progress
+		kr.LatestActualValue = ci.ActualValue
+	}
+	kr.NoProgress = kr.CurrentProgress == 0
+	kr.NoCheckin = !hasCheckinMap[id]
 
 	return Success(c, kr)
 }

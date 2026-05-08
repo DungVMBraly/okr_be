@@ -135,7 +135,7 @@ func (r *DashboardRepository) getCascadeTree(ctx context.Context, cycleID uuid.U
 			SELECT kr.id AS kr_id,
 			       COALESCE((SELECT progress_after FROM checkins WHERE kr_id = kr.id ORDER BY created_at DESC LIMIT 1), 0) AS current_progress
 			FROM key_results kr
-			WHERE kr.id = ANY(?)
+			WHERE kr.id IN (?)
 			  AND kr.deleted_at IS NULL
 		`, allKRIDs).Scan(&rows)
 		for _, row := range rows {
@@ -440,7 +440,7 @@ func (r *DashboardRepository) GetTeamDashboard(ctx context.Context, teamID, cycl
 		r.db.WithContext(ctx).Raw(`
 			SELECT DISTINCT ON (kr_id) kr_id, progress_after AS progress
 			FROM checkins
-			WHERE kr_id = ANY(?)
+			WHERE kr_id IN (?)
 			ORDER BY kr_id, created_at DESC
 		`, krIDs).Scan(&rows)
 		for _, row := range rows {
@@ -496,7 +496,7 @@ func (r *DashboardRepository) GetTeamDashboard(ctx context.Context, teamID, cycl
 			SELECT COUNT(DISTINCT kr.id)
 			FROM key_results kr
 			LEFT JOIN checkins c ON c.kr_id = kr.id AND c.created_at >= ? AND c.created_at <= ?
-			WHERE kr.id = ANY(?) AND c.id IS NULL AND kr.deleted_at IS NULL
+			WHERE kr.id IN (?) AND c.id IS NULL AND kr.deleted_at IS NULL
 		`, weekStart, weekEnd, krIDs).Scan(&krsWithoutCheckin)
 	}
 

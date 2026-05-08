@@ -127,7 +127,7 @@ func (r *ObjectiveRepository) GetCascadeLinks(ctx context.Context, teamObjective
 		SELECT l.team_objective_id, l.company_objective_id, o.title AS company_title
 		FROM objective_cascade_links l
 		JOIN objectives o ON o.id = l.company_objective_id AND o.deleted_at IS NULL
-		WHERE l.team_objective_id = ANY(?)
+		WHERE l.team_objective_id IN (?)
 	`, teamObjectiveIDs).Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func (r *ObjectiveRepository) CalculateProgress(ctx context.Context, objectiveID
 			ORDER BY created_at DESC
 			LIMIT 1
 		) latest ON true
-		WHERE kr.objective_id = ANY(?)
+		WHERE kr.objective_id IN (?)
 		  AND kr.deleted_at IS NULL
 		GROUP BY kr.objective_id
 	`, objectiveIDs).Scan(&rows).Error

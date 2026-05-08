@@ -5,6 +5,7 @@ import (
 
 	"github.com/BralyVN/optima-enduser-backend-adapter/models"
 	"github.com/BralyVN/optima-enduser-backend-core/entities"
+	"github.com/BralyVN/optima-enduser-backend-core/port"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -135,6 +136,35 @@ func (r *KeyResultRepository) GetLatestProgressBatch(ctx context.Context, krIDs 
 	result := make(map[uuid.UUID]int, len(rows))
 	for _, row := range rows {
 		result[row.KrID] = row.Progress
+	}
+	return result, nil
+}
+
+func (r *KeyResultRepository) GetLatestCheckinBatch(ctx context.Context, krIDs []uuid.UUID) (map[uuid.UUID]port.LatestKRCheckin, error) {
+	if len(krIDs) == 0 {
+		return map[uuid.UUID]port.LatestKRCheckin{}, nil
+	}
+	type row struct {
+		KrID        uuid.UUID
+		Progress    int
+		ActualValue *float64
+	}
+	var rows []row
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT ON (kr_id) kr_id, progress_after AS progress, actual_value
+		FROM checkins
+		WHERE kr_id IN (?)
+		ORDER BY kr_id, created_at DESC
+	`, krIDs).Scan(&rows).Error
+	if err != nil {
+		return map[uuid.UUID]port.LatestKRCheckin{}, nil
+	}
+	result := make(map[uuid.UUID]port.LatestKRCheckin, len(rows))
+	for _, row := range rows {
+		result[row.KrID] = port.LatestKRCheckin{
+			Progress:    row.Progress,
+			ActualValue: row.ActualValue,
+		}
 	}
 	return result, nil
 }
