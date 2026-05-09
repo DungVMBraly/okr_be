@@ -184,6 +184,24 @@ func (r *CheckinRepository) GetCheckedInKRIDsThisWeek(ctx context.Context, cycle
 	return ids, nil
 }
 
+func (r *CheckinRepository) GetTeamCheckinDone(ctx context.Context, teamID uuid.UUID, cycleID uuid.UUID, weekNumber int) (int, error) {
+	var count int
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT COUNT(DISTINCT c.submitter)
+		FROM checkins c
+		JOIN key_results kr ON kr.id = c.kr_id AND kr.deleted_at IS NULL AND kr.status = 'active'
+		JOIN objectives o ON o.id = kr.objective_id AND o.deleted_at IS NULL
+		WHERE o.team_id = ?
+		  AND o.cycle_id = ?
+		  AND c.cycle_id = ?
+		  AND c.week_number = ?
+	`, teamID, cycleID, cycleID, weekNumber).Scan(&count).Error
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 func toCheckinEntity(m *models.Checkin) *entities.Checkin {
 	return &entities.Checkin{
 		ID:             m.ID,

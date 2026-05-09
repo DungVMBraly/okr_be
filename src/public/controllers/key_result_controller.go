@@ -3,6 +3,7 @@ package controllers
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/BralyVN/optima-enduser-backend-core/entities"
 	"github.com/BralyVN/optima-enduser-backend-core/port"
@@ -53,6 +54,8 @@ func (ctrl *KeyResultController) Create(c *fiber.Ctx) error {
 		OwnerUsername string   `json:"owner_username"`
 		TargetValue   *float64 `json:"target_value"`
 		Unit          string   `json:"unit"`
+		Baseline      float64  `json:"baseline"`
+		Direction     string   `json:"direction"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return Error(c, 400, "invalid request body")
@@ -64,6 +67,11 @@ func (ctrl *KeyResultController) Create(c *fiber.Ctx) error {
 	claims, _ := c.Locals("claims").(map[string]interface{})
 	username, _ := claims["preferred_username"].(string)
 
+	direction := req.Direction
+	if direction == "" {
+		direction = "increase"
+	}
+
 	kr := &entities.KeyResult{
 		ObjectiveID:   objectiveID,
 		Title:         strings.TrimSpace(req.Title),
@@ -71,6 +79,8 @@ func (ctrl *KeyResultController) Create(c *fiber.Ctx) error {
 		OwnerUsername: strings.TrimSpace(req.OwnerUsername),
 		TargetValue:   req.TargetValue,
 		Unit:          strings.TrimSpace(req.Unit),
+		Baseline:      req.Baseline,
+		Direction:     direction,
 		CreatedBy:     username,
 	}
 	if err := ctrl.krRepo.Create(c.Context(), kr); err != nil {
@@ -113,6 +123,33 @@ func (ctrl *KeyResultController) List(c *fiber.Ctx) error {
 			}
 			kr.NoProgress = kr.CurrentProgress == 0
 			kr.NoCheckin = !hasCheckinMap[kr.ID]
+		}
+		assigneesMap, _ := ctrl.krRepo.GetAssigneesBatch(c.Context(), ids)
+		for _, kr := range krs {
+			if a, ok := assigneesMap[kr.ID]; ok {
+				kr.Assignees = a
+			} else {
+				kr.Assignees = []string{}
+			}
+		}
+		// Populate last-week progress
+		if len(krs) > 0 {
+			obj, objErr := ctrl.objectiveRepo.FindByID(c.Context(), krs[0].ObjectiveID)
+			if objErr == nil {
+				_, currentWeek := time.Now().ISOWeek()
+				lastWeek := currentWeek - 1
+				if lastWeek < 1 {
+					lastWeek = 52
+				}
+				lastWeekMap, _ := ctrl.krRepo.GetLastWeekCheckinBatch(c.Context(), ids, obj.CycleID, lastWeek)
+				for _, kr := range krs {
+					if ci, ok := lastWeekMap[kr.ID]; ok {
+						p := ci.Progress
+						kr.LastWeekProgress = &p
+						kr.LastWeekActualValue = ci.ActualValue
+					}
+				}
+			}
 		}
 	}
 
@@ -173,6 +210,8 @@ func (ctrl *KeyResultController) Update(c *fiber.Ctx) error {
 		OwnerUsername string   `json:"owner_username"`
 		TargetValue   *float64 `json:"target_value"`
 		Unit          string   `json:"unit"`
+		Baseline      float64  `json:"baseline"`
+		Direction     string   `json:"direction"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return Error(c, 400, "invalid request body")
@@ -189,6 +228,8 @@ func (ctrl *KeyResultController) Update(c *fiber.Ctx) error {
 	kr.OwnerUsername = strings.TrimSpace(req.OwnerUsername)
 	kr.TargetValue = req.TargetValue
 	kr.Unit = strings.TrimSpace(req.Unit)
+	kr.Baseline = req.Baseline
+	kr.Direction = req.Direction
 	kr.UpdatedBy = username
 
 	if err := ctrl.krRepo.Update(c.Context(), kr); err != nil {

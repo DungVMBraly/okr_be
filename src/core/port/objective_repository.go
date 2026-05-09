@@ -16,5 +16,7 @@ type IObjectiveRepository interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 	CalculateProgress(ctx context.Context, objectiveIDs []uuid.UUID) (map[uuid.UUID]float64, error)
 	GetCascadeLinks(ctx context.Context, teamObjectiveIDs []uuid.UUID) (map[uuid.UUID][]entities.CompanyLinkSummary, error)
+	GetAggregateCounts(ctx context.Context, objectiveIDs []uuid.UUID) (map[uuid.UUID]entities.ObjectiveAggCounts, error)
 	CancelObjective(ctx context.Context, id uuid.UUID, actor, reason string) error
+	GetCheckinCountBatch(ctx context.Context, objectiveIDs []uuid.UUID, cycleID uuid.UUID, weekNumber int) (map[uuid.UUID][2]int, error)
 }

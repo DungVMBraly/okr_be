@@ -19,6 +19,11 @@ type CompanyLinkSummary struct {
 	Title string    `json:"title"`
 }
 
+type ObjectiveAggCounts struct {
+	KRCount      int
+	TeamObjCount int
+}
+
 type Objective struct {
 	ID            uuid.UUID             `json:"id"`
 	CycleID       uuid.UUID             `json:"cycle_id"`
@@ -30,6 +35,10 @@ type Objective struct {
 	Status        string                `json:"status"`
 	Progress      float64               `json:"progress"`
 	CompanyLinks  []CompanyLinkSummary  `json:"company_links,omitempty"`
+	KRCount       int                   `json:"kr_count"`
+	TeamObjCount  int                   `json:"team_obj_count,omitempty"`
+	CheckinDone   int                   `json:"checkin_done"`
+	CheckinTotal  int                   `json:"checkin_total"`
 	CreatedAt     time.Time             `json:"created_at"`
 	CreatedBy     string                `json:"created_by"`
 	UpdatedAt     time.Time             `json:"-"`

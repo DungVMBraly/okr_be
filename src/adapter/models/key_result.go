@@ -12,6 +12,8 @@ type KeyResult struct {
 	TargetValue   *float64  `gorm:"type:numeric(20,4)"`
 	Unit          string    `gorm:"type:varchar(50)"`
 	Status        string    `gorm:"type:varchar(20);not null;default:active"`
+	Baseline      float64   `gorm:"type:numeric(20,4);not null;default:0"`
+	Direction     string    `gorm:"type:varchar(20);not null;default:increase"`
 }
 
 func (KeyResult) TableName() string { return "key_results" }

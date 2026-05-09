@@ -24,4 +24,6 @@ type IKeyResultRepository interface {
 	GetLatestCheckinBatch(ctx context.Context, krIDs []uuid.UUID) (map[uuid.UUID]LatestKRCheckin, error)
 	HasAnyCheckinBatch(ctx context.Context, krIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 	CancelKeyResult(ctx context.Context, id uuid.UUID, actor, reason string) error
+	GetAssigneesBatch(ctx context.Context, krIDs []uuid.UUID) (map[uuid.UUID][]string, error)
+	GetLastWeekCheckinBatch(ctx context.Context, krIDs []uuid.UUID, cycleID uuid.UUID, lastWeekNumber int) (map[uuid.UUID]LatestKRCheckin, error)
 }
