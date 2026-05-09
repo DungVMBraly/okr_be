@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"errors"
+	"time"
 
 	"github.com/BralyVN/optima-enduser-backend-core/entities"
 	"github.com/BralyVN/optima-enduser-backend-core/port"
@@ -207,6 +208,25 @@ func (ctrl *ObjectiveController) List(c *fiber.Ctx) error {
 					o.CompanyLinks = links
 				} else {
 					o.CompanyLinks = []entities.CompanyLinkSummary{}
+				}
+			}
+		}
+		aggMap, _ := ctrl.objectiveRepo.GetAggregateCounts(c.Context(), ids)
+		for _, o := range objs {
+			if counts, ok := aggMap[o.ID]; ok {
+				o.KRCount = counts.KRCount
+				o.TeamObjCount = counts.TeamObjCount
+			}
+		}
+
+		// Populate checkin_done/total for team objectives
+		if objType == entities.ObjectiveTypeTeam {
+			_, weekNumber := time.Now().ISOWeek()
+			checkinMap, _ := ctrl.objectiveRepo.GetCheckinCountBatch(c.Context(), ids, cycleID, weekNumber)
+			for _, o := range objs {
+				if counts, ok := checkinMap[o.ID]; ok {
+					o.CheckinDone = counts[0]
+					o.CheckinTotal = counts[1]
 				}
 			}
 		}

@@ -19,6 +19,10 @@ func NewKeyResultRepository(db *gorm.DB) *KeyResultRepository {
 }
 
 func (r *KeyResultRepository) Create(ctx context.Context, kr *entities.KeyResult) error {
+	direction := kr.Direction
+	if direction == "" {
+		direction = "increase"
+	}
 	m := &models.KeyResult{
 		ObjectiveID:   kr.ObjectiveID,
 		Title:         kr.Title,
@@ -27,6 +31,8 @@ func (r *KeyResultRepository) Create(ctx context.Context, kr *entities.KeyResult
 		TargetValue:   kr.TargetValue,
 		Unit:          kr.Unit,
 		Status:        entities.KeyResultStatusActive,
+		Baseline:      kr.Baseline,
+		Direction:     direction,
 	}
 	m.CreatedBy = kr.CreatedBy
 	m.UpdatedBy = kr.CreatedBy
@@ -68,6 +74,8 @@ func (r *KeyResultRepository) Update(ctx context.Context, kr *entities.KeyResult
 			"target_value":   kr.TargetValue,
 			"unit":           kr.Unit,
 			"updated_by":     kr.UpdatedBy,
+			"baseline":       kr.Baseline,
+			"direction":      kr.Direction,
 		}).Error
 }
 
@@ -221,6 +229,8 @@ func toKeyResultEntity(m *models.KeyResult) *entities.KeyResult {
 		TargetValue:   m.TargetValue,
 		Unit:          m.Unit,
 		Status:        m.Status,
+		Baseline:      m.Baseline,
+		Direction:     m.Direction,
 		CreatedAt:     m.CreatedAt,
 		CreatedBy:     m.CreatedBy,
 		UpdatedAt:     m.UpdatedAt,
@@ -231,4 +241,57 @@ func toKeyResultEntity(m *models.KeyResult) *entities.KeyResult {
 		e.DeletedAt = &t
 	}
 	return e
+}
+
+func (r *KeyResultRepository) GetAssigneesBatch(ctx context.Context, krIDs []uuid.UUID) (map[uuid.UUID][]string, error) {
+	if len(krIDs) == 0 {
+		return map[uuid.UUID][]string{}, nil
+	}
+	type row struct {
+		KrID     uuid.UUID
+		Username string
+	}
+	var rows []row
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT kr_id, username FROM kr_assignees
+		WHERE kr_id IN (?) AND deleted_at IS NULL
+		ORDER BY kr_id, created_at
+	`, krIDs).Scan(&rows).Error
+	if err != nil {
+		return map[uuid.UUID][]string{}, nil
+	}
+	result := make(map[uuid.UUID][]string)
+	for _, row := range rows {
+		result[row.KrID] = append(result[row.KrID], row.Username)
+	}
+	return result, nil
+}
+
+func (r *KeyResultRepository) GetLastWeekCheckinBatch(ctx context.Context, krIDs []uuid.UUID, cycleID uuid.UUID, lastWeekNumber int) (map[uuid.UUID]port.LatestKRCheckin, error) {
+	if len(krIDs) == 0 {
+		return map[uuid.UUID]port.LatestKRCheckin{}, nil
+	}
+	type row struct {
+		KrID        uuid.UUID
+		Progress    int
+		ActualValue *float64
+	}
+	var rows []row
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT ON (kr_id) kr_id, progress_after AS progress, actual_value
+		FROM checkins
+		WHERE kr_id = ANY(?) AND cycle_id = ? AND week_number = ?
+		ORDER BY kr_id, created_at DESC
+	`, krIDs, cycleID, lastWeekNumber).Scan(&rows).Error
+	if err != nil {
+		return map[uuid.UUID]port.LatestKRCheckin{}, nil
+	}
+	result := make(map[uuid.UUID]port.LatestKRCheckin, len(rows))
+	for _, row := range rows {
+		result[row.KrID] = port.LatestKRCheckin{
+			Progress:    row.Progress,
+			ActualValue: row.ActualValue,
+		}
+	}
+	return result, nil
 }

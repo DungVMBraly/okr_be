@@ -25,6 +25,11 @@ type KeyResult struct {
 	LatestActualValue *float64 `json:"latest_actual_value,omitempty"` // actual value from most recent checkin
 	NoProgress        bool     `json:"no_progress"`                   // true when CurrentProgress == 0
 	NoCheckin         bool     `json:"no_checkin"`                    // true when no checkin record exists
+	Assignees          []string `json:"assignees,omitempty"`
+	Baseline            float64  `json:"baseline"`
+	Direction           string   `json:"direction"`
+	LastWeekProgress    *int     `json:"last_week_progress,omitempty"`
+	LastWeekActualValue *float64 `json:"last_week_actual_value,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`
 	CreatedBy       string     `json:"created_by"`
 	UpdatedAt       time.Time  `json:"-"`

@@ -201,6 +201,107 @@ func (r *ObjectiveRepository) CancelObjective(ctx context.Context, id uuid.UUID,
 	})
 }
 
+func (r *ObjectiveRepository) GetAggregateCounts(ctx context.Context, objectiveIDs []uuid.UUID) (map[uuid.UUID]entities.ObjectiveAggCounts, error) {
+	result := make(map[uuid.UUID]entities.ObjectiveAggCounts, len(objectiveIDs))
+	for _, id := range objectiveIDs {
+		result[id] = entities.ObjectiveAggCounts{}
+	}
+	if len(objectiveIDs) == 0 {
+		return result, nil
+	}
+
+	type krRow struct {
+		ObjectiveID uuid.UUID
+		Count       int
+	}
+	var krRows []krRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT objective_id, COUNT(*) AS count
+		FROM key_results
+		WHERE objective_id IN (?) AND deleted_at IS NULL
+		GROUP BY objective_id
+	`, objectiveIDs).Scan(&krRows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range krRows {
+		c := result[row.ObjectiveID]
+		c.KRCount = row.Count
+		result[row.ObjectiveID] = c
+	}
+
+	type teamRow struct {
+		CompanyObjectiveID uuid.UUID
+		Count              int
+	}
+	var teamRows []teamRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT company_objective_id, COUNT(DISTINCT team_objective_id) AS count
+		FROM objective_cascade_links
+		WHERE company_objective_id IN (?)
+		GROUP BY company_objective_id
+	`, objectiveIDs).Scan(&teamRows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range teamRows {
+		c := result[row.CompanyObjectiveID]
+		c.TeamObjCount = row.Count
+		result[row.CompanyObjectiveID] = c
+	}
+
+	return result, nil
+}
+
+func (r *ObjectiveRepository) GetCheckinCountBatch(ctx context.Context, objectiveIDs []uuid.UUID, cycleID uuid.UUID, weekNumber int) (map[uuid.UUID][2]int, error) {
+	result := make(map[uuid.UUID][2]int, len(objectiveIDs))
+	for _, id := range objectiveIDs {
+		result[id] = [2]int{0, 0}
+	}
+	if len(objectiveIDs) == 0 {
+		return result, nil
+	}
+
+	// total = active KR count per objective
+	type totalRow struct {
+		ObjectiveID uuid.UUID
+		Count       int
+	}
+	var totalRows []totalRow
+	r.db.WithContext(ctx).Raw(`
+		SELECT objective_id, COUNT(*) AS count
+		FROM key_results
+		WHERE objective_id IN (?) AND deleted_at IS NULL AND status = 'active'
+		GROUP BY objective_id
+	`, objectiveIDs).Scan(&totalRows)
+	for _, row := range totalRows {
+		v := result[row.ObjectiveID]
+		v[1] = row.Count
+		result[row.ObjectiveID] = v
+	}
+
+	// done = distinct KR ids checked in this week for each objective
+	type doneRow struct {
+		ObjectiveID uuid.UUID
+		Count       int
+	}
+	var doneRows []doneRow
+	r.db.WithContext(ctx).Raw(`
+		SELECT kr.objective_id, COUNT(DISTINCT c.kr_id) AS count
+		FROM checkins c
+		JOIN key_results kr ON kr.id = c.kr_id AND kr.deleted_at IS NULL
+		WHERE kr.objective_id IN (?)
+		  AND c.cycle_id = ?
+		  AND c.week_number = ?
+		GROUP BY kr.objective_id
+	`, objectiveIDs, cycleID, weekNumber).Scan(&doneRows)
+	for _, row := range doneRows {
+		v := result[row.ObjectiveID]
+		v[0] = row.Count
+		result[row.ObjectiveID] = v
+	}
+
+	return result, nil
+}
+
 func toObjectiveEntity(m *models.Objective) *entities.Objective {
 	e := &entities.Objective{
 		ID:            m.ID,

@@ -2,7 +2,9 @@ package controllers
 
 import (
 	"errors"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/BralyVN/optima-enduser-backend-core/entities"
 	"github.com/BralyVN/optima-enduser-backend-core/port"
@@ -12,11 +14,13 @@ import (
 )
 
 type TeamController struct {
-	repo port.ITeamRepository
+	repo        port.ITeamRepository
+	checkinRepo port.ICheckinRepository
+	memberRepo  port.ITeamMemberRepository
 }
 
-func NewTeamController(repo port.ITeamRepository) *TeamController {
-	return &TeamController{repo: repo}
+func NewTeamController(repo port.ITeamRepository, checkinRepo port.ICheckinRepository, memberRepo port.ITeamMemberRepository) *TeamController {
+	return &TeamController{repo: repo, checkinRepo: checkinRepo, memberRepo: memberRepo}
 }
 
 type createTeamRequest struct {
@@ -227,6 +231,37 @@ func (tc *TeamController) Delete(c *fiber.Ctx) error {
 		return Error(c, 500, "failed to delete team")
 	}
 	return Success(c, fiber.Map{"message": "team deleted"})
+}
+
+// GetCheckinCadence GET /api/v1/teams/:id/check-in-cadence
+func (tc *TeamController) GetCheckinCadence(c *fiber.Ctx) error {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return Error(c, 400, "invalid team id")
+	}
+	cycleIDStr := c.Query("cycle_id")
+	cycleID, err := uuid.Parse(cycleIDStr)
+	if err != nil {
+		return Error(c, 400, "invalid cycle_id")
+	}
+	_, weekNumber := time.Now().ISOWeek()
+	done, err := tc.checkinRepo.GetTeamCheckinDone(c.Context(), id, cycleID, weekNumber)
+	if err != nil {
+		return Error(c, 500, "failed to get checkin cadence")
+	}
+	total, err := tc.memberRepo.CountByTeam(c.Context(), id)
+	if err != nil {
+		return Error(c, 500, "failed to count team members")
+	}
+	var rate float64
+	if total > 0 {
+		rate = math.Round(float64(done)/float64(total)*100*10) / 10
+	}
+	return Success(c, fiber.Map{
+		"checkin_rate_this_week": rate,
+		"checkin_done":           done,
+		"checkin_total":          total,
+	})
 }
 
 func usernameFromCtx(c *fiber.Ctx) string {

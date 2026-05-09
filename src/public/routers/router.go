@@ -119,6 +119,7 @@ func RegisterRoutes(p RegisterRoutesIn) {
 	teams.Get("/:id", p.TeamController.GetByID)
 	teams.Put("/:id", middlewares.RequireSystemRole("admin"), p.TeamController.Update)
 	teams.Delete("/:id", middlewares.RequireSystemRole("admin"), p.TeamController.Delete)
+	teams.Get("/:id/check-in-cadence", p.TeamController.GetCheckinCadence)
 
 	// Team Members
 	members := teams.Group("/:teamId/members")

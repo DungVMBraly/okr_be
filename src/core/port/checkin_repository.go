@@ -23,4 +23,5 @@ type ICheckinRepository interface {
 	CountByCycleAndKR(ctx context.Context, cycleID, krID uuid.UUID) (int64, error)
 	HasCheckedInThisWeekBatch(ctx context.Context, krIDs []uuid.UUID, cycleID uuid.UUID, weekNumber int) (map[uuid.UUID]bool, error)
 	GetCheckedInKRIDsThisWeek(ctx context.Context, cycleID uuid.UUID, submitter string, weekNumber int) ([]uuid.UUID, error)
+	GetTeamCheckinDone(ctx context.Context, teamID uuid.UUID, cycleID uuid.UUID, weekNumber int) (int, error)
 }

@@ -95,6 +95,14 @@ func (r *TeamMemberRepository) FindAllByUsername(ctx context.Context, username s
 	return result, nil
 }
 
+func (r *TeamMemberRepository) CountByTeam(ctx context.Context, teamID uuid.UUID) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&models.TeamMember{}).
+		Where("team_id = ? AND deleted_at IS NULL", teamID).
+		Count(&count).Error
+	return count, err
+}
+
 func toTeamMemberModel(e *entities.TeamMember) models.TeamMember {
 	return models.TeamMember{
 		BaseModel: models.BaseModel{
